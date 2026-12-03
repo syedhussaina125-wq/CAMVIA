@@ -1199,7 +1199,7 @@ export function StudentsPage({ user, onAddStudent, onImportStudents, onRefresh }
         </p>
       ) : null}
 
-      {newAccount && <div className="panel-card" role="status"><strong>New student portal account</strong><p>Student ID: <code>{newAccount.signInId}</code> · One-time 6-digit PIN: <code>{newAccount.password}</code></p><p>Give these credentials to the student now. The PIN will not be shown again.</p><button type="button" className="secondary-button" onClick={() => setNewAccount(null)}>I have saved the credentials</button></div>}
+      {newAccount && <div role="status" style={{ display: 'grid', gap: '0.5rem', padding: '1rem 1.25rem', background: '#f8fafd', border: '1px solid #dbe4f1', borderRadius: '0.75rem' }}><strong>New student portal account</strong><p style={{ margin: 0 }}>Student ID: <code>{newAccount.signInId}</code> — One-time 6-digit PIN: <code>{newAccount.password}</code></p><p style={{ margin: 0, color: '#5b6b86', fontSize: '0.9rem' }}>Give these credentials to the student now. The PIN will not be shown again.</p><button type="button" className="secondary-button" onClick={() => setNewAccount(null)} style={{ width: 'fit-content', marginTop: '0.25rem' }}>I have saved the credentials</button></div>}
 
       {canCreateStudents && showAddForm ? (
         <AddStudentFormSection
