@@ -60,6 +60,17 @@ import {
 } from './mockData'
 import { AttendanceNavigationGuardContext, type AttendanceNavigationGuard } from './components/AttendanceNavigationGuard'
 const PublicRegistrationPage = lazy(() => import('./RegistrationPages').then((module) => ({ default: module.PublicRegistrationPage })))
+const NoticesPage = lazy(() => import('./NoticesPage'))
+const ParentPortal = lazy(() => import('./ParentPortal'))
+const StudentPortal = lazy(() => import('./StudentPortal'))
+const HomeworkPage = lazy(() => import('./HomeworkPage'))
+const StudentAccountBackfillPage = lazy(() => import('./StudentAccountBackfillPage'))
+const TimetablePage = lazy(() => import('./TimetablePage'))
+const SchoolSetupPage = lazy(() => import('./SchoolSetupPage'))
+const SchoolCalendarPage = lazy(() => import('./SchoolCalendarPage'))
+const AssessmentsPage = lazy(() => import('./AssessmentsPage'))
+const TeacherAttendancePage = lazy(() => import('./TeacherAttendancePage'))
+const TeacherIdCardPanel = lazy(() => import('./components/TeacherIdCardPanel').then((module) => ({ default: module.TeacherIdCardPanel })))
 const StudentDetailPage = lazy(() => import('./StudentPages').then((module) => ({ default: module.StudentDetailPage })))
 const StudentsPage = lazy(() => import('./StudentPages').then((module) => ({ default: module.StudentsPage })))
 const AttendancePage = lazy(() => import('./AttendancePages').then((module) => ({ default: module.AttendancePage })))
@@ -72,6 +83,7 @@ const AskEduPage = lazy(() => import('./AskEduPage').then((module) => ({ default
 const ReportsPage = lazy(() => import('./ReportsPage').then((module) => ({ default: module.ReportsPage })))
 const AdministrationPage = lazy(() => import('./AdministrationPages').then((module) => ({ default: module.AdministrationPage })))
 const ProfilesDirectoryPage = lazy(() => import('./AdministrationPages').then((module) => ({ default: module.ProfilesDirectoryPage })))
+const TeachersDirectoryPage = lazy(() => import('./AdministrationPages').then((module) => ({ default: module.TeachersDirectoryPage })))
 const StatementsPage = lazy(() => import('./StatementsPage').then((module) => ({ default: module.StatementsPage })))
 import { type AlertItem } from './alertsData'
 import {
@@ -82,9 +94,9 @@ import {
   getAttendanceClasses,
   getAttendanceClassId,
   getAttendanceAttention,
-  getAttendanceForScope,
+  mergeAttendanceState,
+  getGroupedAttendanceChartDataFromDailyCounts,
   getAttendanceTrend,
-  getGroupedAttendanceChartData,
   getSessionForClass,
   type AttendanceClass,
   type AttendanceOverviewTimeframe,
@@ -93,14 +105,20 @@ import {
   type GroupedAttendanceSeries,
 } from './attendanceData'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
-import { formatMMSS, getActiveLockout, getActiveProfile, normalizeRole, resetPasswordForEmail, signInWithEmail, signOut as signOutSupabase, updateUserPassword, type AppProfile } from './services/auth'
-import { createStudentRecord as createLiveStudent, fetchStudents, fetchTeacherAssignments, importStudentsBatch } from './services/students'
+import { formatMMSS, getActiveLockout, getActiveProfile, normalizeRole, resetPasswordForEmail, signInWithIdentifier, signOut as signOutSupabase, updateUserPassword, type AppProfile } from './services/auth'
+import { createStudentRecord as createLiveStudent, fetchStudentRosterPage, fetchStudents, fetchTeacherAssignments, fetchSubjectAssignments, importStudentsBatch } from './services/students'
 import { fetchProfiles } from './services/users'
 import { deactivateSchoolUser, inviteSchoolUser, updateSchoolUser, type SchoolUserInput } from './services/userManagement'
 import { fetchAttendanceState, getAttendanceErrorMessage, saveAttendance as saveLiveAttendance, correctAttendanceSession } from './services/attendance'
 import { createFeeInvoice as createLiveFeeInvoice, fetchFeeState, recordFeePayment as recordLiveFeePayment } from './services/fees'
 import { fetchCommunicationState, saveCommunicationDraft as saveLiveCommunicationDraft, transitionCommunication, deleteCommunicationDraft } from './services/communication'
 import { fetchLiveAlerts } from './services/alerts'
+import {
+  fetchDashboardAttendanceSummary,
+  fetchDashboardStudentSummary,
+  type DashboardAttendanceSummary,
+  type DashboardStudentSummary,
+} from './services/dashboard'
 import { formatRpcErrorMessage } from './utils/errorMapping'
 import { effectiveSchoolTimezone, formatInSchoolTimezone, schoolDateKey, schoolMonthKey } from './utils/schoolTimezone'
 import { compareClassNames, compareNaturalText } from './utils/sortOrder'
@@ -117,6 +135,7 @@ import {
   getFeeInvoices,
   getFeeMetrics,
   getFeePaymentsCollected,
+  mergeFeeState,
   type FeeInvoiceCreationInput,
   type FeePaymentSubmission,
   type FeeState,
@@ -277,6 +296,8 @@ const routeTitles: Record<string, string> = {
   '/finance/dashboard': 'Finance Dashboard',
   '/teacher/dashboard': 'Teacher Dashboard',
   '/students': 'Students',
+  '/student-accounts': 'Student Accounts',
+  '/timetable': 'Timetable',
   '/attendance': 'Attendance',
   '/statements/attendance': 'Attendance Statement',
   '/fees': 'Fees & Collections',
@@ -284,37 +305,62 @@ const routeTitles: Record<string, string> = {
   '/alerts': 'Alerts',
   '/approvals': 'Approval Center',
   '/communication': 'Parent Communication',
+  '/notices': 'Announcements & complaints',
   '/ask-edu': 'Ask CAMVIA',
   '/administration': 'Administration',
+  '/school-setup': 'School Setup',
+  '/school-calendar': 'School Calendar',
   '/reports': 'Reports',
   '/users': 'Users',
+  '/teachers': 'Teachers',
+  '/homework': 'Homework',
+  '/assessments': 'Exams & Gradebook',
+  '/staff-attendance': 'Teacher Attendance',
+  '/my-id-card': 'My ID Card',
   '/my-classes': 'My Classes',
   '/trash': 'Trash',
 }
 
+const buddyEnabled = import.meta.env.VITE_ENABLE_CAMVIA_BUDDY === 'true'
 const navByRole: Record<Role, NavItem[]> = {
   admin: [
     { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { label: 'Students', path: '/students', icon: GraduationCap },
+    { label: 'Student Accounts', path: '/student-accounts', icon: KeyRound },
+    { label: 'Timetable Maker', path: '/timetable', icon: CalendarDays },
     { label: 'Attendance', path: '/attendance', icon: ClipboardCheck },
+    { label: 'Teacher Attendance', path: '/staff-attendance', icon: CreditCard },
     { label: 'Fees & Collections', path: '/fees', icon: Wallet },
     { label: 'Alerts', path: '/alerts', icon: BellRing },
     { label: 'Approval Center', path: '/approvals', icon: ShieldCheck },
+    { label: 'Announcements & complaints', path: '/notices', icon: MessageSquareText },
     { label: 'Parent Communication', path: '/communication', icon: MessageSquareText },
-    { label: 'Ask CAMVIA', path: '/ask-edu', icon: Sparkles },
+    ...(buddyEnabled ? [{ label: 'Ask CAMVIA (Beta)', path: '/ask-edu', icon: Sparkles }] : []),
     { label: 'Reports', path: '/reports', icon: Gauge },
+    { label: 'School Setup', path: '/school-setup', icon: Building2 },
+    { label: 'School Calendar', path: '/school-calendar', icon: CalendarDays },
     { label: 'Administration', path: '/administration', icon: UserCog },
+    { label: 'Users', path: '/users', icon: Users },
+    { label: 'Teachers', path: '/teachers', icon: BookOpenText },
+    { label: 'Homework', path: '/homework', icon: BookOpenText },
+    { label: 'Exams & Gradebook', path: '/assessments', icon: BookOpenText },
     { label: 'Trash', path: '/trash', icon: Trash2 },
   ],
   principal: [
     { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { label: 'Students', path: '/students', icon: GraduationCap },
+    { label: 'Student Accounts', path: '/student-accounts', icon: KeyRound },
+    { label: 'Timetable', path: '/timetable', icon: CalendarDays },
     { label: 'Attendance', path: '/attendance', icon: ClipboardCheck },
+    { label: 'Teacher Attendance', path: '/staff-attendance', icon: CreditCard },
     { label: 'Alerts', path: '/alerts', icon: BellRing },
     { label: 'Approval Center', path: '/approvals', icon: ShieldCheck },
+    { label: 'Announcements & complaints', path: '/notices', icon: MessageSquareText },
     { label: 'Parent Communication', path: '/communication', icon: MessageSquareText },
-    { label: 'Ask CAMVIA', path: '/ask-edu', icon: Sparkles },
+    ...(buddyEnabled ? [{ label: 'Ask CAMVIA (Beta)', path: '/ask-edu', icon: Sparkles }] : []),
     { label: 'Reports', path: '/reports', icon: Gauge },
+    { label: 'Homework', path: '/homework', icon: BookOpenText },
+    { label: 'Exams & Gradebook', path: '/assessments', icon: BookOpenText },
   ],
   finance: [
     { label: 'Dashboard', path: '/finance/dashboard', icon: LayoutDashboard },
@@ -322,23 +368,28 @@ const navByRole: Record<Role, NavItem[]> = {
     { label: 'Fees & Collections', path: '/fees', icon: Wallet },
     { label: 'Alerts', path: '/alerts', icon: BellRing },
     { label: 'Parent Communication', path: '/communication', icon: MessageSquareText },
-    { label: 'Ask CAMVIA', path: '/ask-edu', icon: Sparkles },
+    ...(buddyEnabled ? [{ label: 'Ask CAMVIA (Beta)', path: '/ask-edu', icon: Sparkles }] : []),
   ],
   teacher: [
     { label: 'Dashboard', path: '/teacher/dashboard', icon: LayoutDashboard },
     { label: 'My Classes', path: '/my-classes', icon: BookOpenText },
+    { label: 'Timetable', path: '/timetable', icon: CalendarDays },
+    { label: 'My ID Card', path: '/my-id-card', icon: CreditCard },
+    { label: 'Homework', path: '/homework', icon: BookOpenText },
+    { label: 'Exams & Gradebook', path: '/assessments', icon: BookOpenText },
     { label: 'Students', path: '/students', icon: GraduationCap },
     { label: 'Attendance', path: '/attendance', icon: ClipboardCheck },
+    { label: 'Announcements & complaints', path: '/notices', icon: MessageSquareText },
     { label: 'Parent Communication', path: '/communication', icon: MessageSquareText },
     { label: 'Alerts', path: '/alerts', icon: BellRing },
   ],
 }
 
 const allowedRoutes: Record<Role, string[]> = {
-  admin: ['/dashboard', '/students', '/attendance', '/statements/attendance', '/fees', '/statements/account', '/alerts', '/approvals', '/communication', '/ask-edu', '/administration', '/reports', '/users', '/trash'],
-  principal: ['/dashboard', '/students', '/attendance', '/statements/attendance', '/statements/account', '/alerts', '/approvals', '/communication', '/ask-edu', '/reports'],
+  admin: ['/dashboard', '/students', '/student-accounts', '/timetable', '/attendance', '/staff-attendance', '/statements/attendance', '/fees', '/statements/account', '/alerts', '/approvals', '/communication', '/notices', '/ask-edu', '/school-setup', '/school-calendar', '/administration', '/reports', '/users', '/teachers', '/homework', '/assessments', '/trash'],
+  principal: ['/dashboard', '/students', '/student-accounts', '/timetable', '/attendance', '/staff-attendance', '/statements/attendance', '/statements/account', '/alerts', '/approvals', '/communication', '/notices', '/ask-edu', '/reports', '/homework', '/assessments'],
   finance: ['/finance/dashboard', '/students', '/fees', '/statements/account', '/alerts', '/communication', '/ask-edu'],
-  teacher: ['/teacher/dashboard', '/my-classes', '/students', '/attendance', '/statements/attendance', '/communication', '/alerts'],
+  teacher: ['/teacher/dashboard', '/my-classes', '/timetable', '/my-id-card', '/students', '/attendance', '/statements/attendance', '/communication', '/notices', '/alerts', '/homework', '/assessments'],
 }
 
 const dashboardFixtures: Record<Role, DashboardConfig> = {
@@ -494,14 +545,9 @@ function AttendanceRoute({ user, students, attendance, loading, error, onRetry, 
 async function buildSessionUser(profile: AppProfile): Promise<SessionUser> {
   const role = normalizeRole(profile.role)
   let teacherAssignments: SessionUser['teacherAssignments'] = []
+  let subjectAssignments: NonNullable<SessionUser['subjectAssignments']> = []
   if (role === 'teacher') {
-    teacherAssignments = await fetchTeacherAssignments()
-  } else {
-    try {
-      teacherAssignments = await fetchTeacherAssignments()
-    } catch (error) {
-      console.warn('Unable to load optional teacher assignments for non-teacher session:', error)
-    }
+    ;[teacherAssignments, subjectAssignments] = await Promise.all([fetchTeacherAssignments(), fetchSubjectAssignments()])
   }
   return {
     id: profile.id.split('').reduce((value, char) => (value * 31 + (char.codePointAt(0) ?? 0)) >>> 0, 0),
@@ -516,7 +562,21 @@ async function buildSessionUser(profile: AppProfile): Promise<SessionUser> {
     schoolName: profile.school_name ?? 'No school assigned',
     campusName: profile.campus_name ?? 'No campus assigned',
     teacherAssignments,
+    subjectAssignments,
   }
+}
+
+function logStartupTiming(
+  stage: string,
+  startedAt: number,
+  details: Record<string, string | number | null> = {},
+): void {
+  if (!import.meta.env.DEV) return
+  console.info('[CAMVIA Startup]', {
+    stage,
+    durationMs: Math.round(performance.now() - startedAt),
+    ...details,
+  })
 }
 
 function isPasswordSetupPath(): boolean {
@@ -536,11 +596,7 @@ type UserDataLoaders = Readonly<{
   userRole: Role
   resolutionId: number
   currentResolutionId: () => number
-  studentLoadFailed: boolean
-  loadedStudents: Student[]
-  setAttendance: React.Dispatch<React.SetStateAction<AttendanceState>>
-  setAttendanceError: React.Dispatch<React.SetStateAction<string>>
-  setAttendanceLoading: React.Dispatch<React.SetStateAction<boolean>>
+  loadedStudents: Promise<Student[]>
   setFees: React.Dispatch<React.SetStateAction<FeeState>>
   setFeesError: React.Dispatch<React.SetStateAction<string>>
   setFeesLoading: React.Dispatch<React.SetStateAction<boolean>>
@@ -559,11 +615,7 @@ function createUserDataTasks(loaders: UserDataLoaders): Promise<unknown>[] {
     userRole,
     resolutionId,
     currentResolutionId,
-    studentLoadFailed,
     loadedStudents,
-    setAttendance,
-    setAttendanceError,
-    setAttendanceLoading,
     setFees,
     setFeesError,
     setFeesLoading,
@@ -577,82 +629,49 @@ function createUserDataTasks(loaders: UserDataLoaders): Promise<unknown>[] {
     nextSession,
   } = loaders
 
-  const needsAttendance = userRole === 'admin' || userRole === 'principal' || userRole === 'teacher'
   const needsFees = userRole === 'admin' || userRole === 'principal' || userRole === 'finance'
   const needsProfiles = userRole === 'admin' || userRole === 'principal'
   const needsAdmin = userRole === 'admin'
 
   const parallelTasks: Promise<unknown>[] = []
 
-  if (needsAttendance) {
-    parallelTasks.push(
-      fetchAttendanceState({ role: userRole, route: window.location.pathname })
-        .then((nextAttendance) => {
-          if (resolutionId === currentResolutionId()) {
-            setAttendance(nextAttendance)
-            if (studentLoadFailed) {
-              setAttendanceError('The student roster could not be loaded, so attendance classes are unavailable.')
-            }
-          }
-        })
-        .catch((error) => {
-          if (resolutionId === currentResolutionId()) {
-            setAttendanceError(getAttendanceErrorMessage(error))
-          }
-        })
-        .finally(() => {
-          if (resolutionId === currentResolutionId()) setAttendanceLoading(false)
-        })
-    )
-  }
-
   if (needsFees) {
-    if (studentLoadFailed) {
-      setFeesError('Student scope could not be loaded for fee records.')
-      setFeesLoading(false)
-    } else {
-      parallelTasks.push(
-        fetchFeeState(loadedStudents)
-          .then((nextFees) => {
-            if (resolutionId === currentResolutionId()) setFees(nextFees)
-          })
-          .catch((error) => {
-            console.error('[Supabase] Fee request failed:', error)
-            if (resolutionId === currentResolutionId()) {
-              setFeesError('Fee information could not be loaded from Supabase. Please retry.')
-            }
-          })
-          .finally(() => {
-            if (resolutionId === currentResolutionId()) setFeesLoading(false)
-          })
-      )
-    }
-  }
-
-  if (studentLoadFailed) {
-    setCommunicationError('Student scope could not be loaded for communication.')
-    setCommunicationLoading(false)
-  } else {
     parallelTasks.push(
-      fetchCommunicationState(loadedStudents)
-        .then((nextCommunication) => {
-          if (resolutionId === currentResolutionId()) {
-            window.localStorage.removeItem('edupulse_communication')
-            setCommunication(nextCommunication)
-          }
+      fetchFeeState(loadedStudents)
+        .then((nextFees) => {
+          if (resolutionId === currentResolutionId()) setFees(nextFees)
         })
         .catch((error) => {
-          console.error('[Supabase] Communication request failed:', error)
+          console.error('[Supabase] Fee request failed:', error)
           if (resolutionId === currentResolutionId()) {
-            setCommunicationError('Parent communication could not be loaded from Supabase. Please retry.')
-            setCommunication(emptyCommunicationState)
+            setFeesError('Fee information could not be loaded from Supabase. Please retry.')
           }
         })
         .finally(() => {
-          if (resolutionId === currentResolutionId()) setCommunicationLoading(false)
+          if (resolutionId === currentResolutionId()) setFeesLoading(false)
         })
     )
   }
+
+  parallelTasks.push(
+    fetchCommunicationState(loadedStudents)
+      .then((nextCommunication) => {
+        if (resolutionId === currentResolutionId()) {
+          window.localStorage.removeItem('edupulse_communication')
+          setCommunication(nextCommunication)
+        }
+      })
+      .catch((error) => {
+        console.error('[Supabase] Communication request failed:', error)
+        if (resolutionId === currentResolutionId()) {
+          setCommunicationError('Parent communication could not be loaded from Supabase. Please retry.')
+          setCommunication(emptyCommunicationState)
+        }
+      })
+      .finally(() => {
+        if (resolutionId === currentResolutionId()) setCommunicationLoading(false)
+      })
+  )
 
   parallelTasks.push(refreshAlerts(profileId))
   if (needsProfiles) parallelTasks.push(refreshProfiles(nextSession))
@@ -693,6 +712,8 @@ function resetAppStateToSignedOut(setters: SignedOutStateSetters) {
 
 function useAppSessionManager() {
   const [session, setSession] = useState<SessionUser | null>(null)
+  const [parentMode, setParentMode] = useState(() => window.sessionStorage.getItem('camvia-parent-mode') === 'true')
+  const [studentUserId, setStudentUserId] = useState<string | null>(null)
   const [authLoading, setAuthLoading] = useState(isSupabaseConfigured)
   const [authError, setAuthError] = useState(isSupabaseConfigured ? '' : 'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.')
   const [students, setStudents] = useState<Student[]>([])
@@ -775,7 +796,10 @@ function useAppSessionManager() {
     if (!silent) setStudentsLoading(true)
     setStudentsError('')
     try {
-      const nextStudents = await fetchStudents()
+      const nextStudents = await fetchStudents({
+        organizationId: owner.organizationId,
+        schoolId: owner.schoolId,
+      })
       if (requestId === studentsRequestId.current && resolvedUserId.current === owner.authUserId) {
         setStudents(nextStudents)
         return nextStudents
@@ -854,7 +878,9 @@ function useAppSessionManager() {
       return null
     }
 
+    const sessionContextStartedAt = performance.now()
     const nextSession = await buildSessionUser(profile)
+    logStartupTiming('session-context', sessionContextStartedAt, { role: nextSession.role })
     if (resolutionId !== authResolutionId.current) return null
     setAlertSnapshot({ ownerId: profile.id, items: [] })
     setSession(nextSession)
@@ -885,19 +911,48 @@ function useAppSessionManager() {
     setCommunicationLoading(needsComms)
     setCommunicationError('')
 
-    const loadedStudentRows = await refreshStudents(nextSession)
-    const loadedStudents = loadedStudentRows ?? []
-    const studentLoadFailed = loadedStudentRows === null
+    let studentLoadFailed = false
+    const attendanceTask = needsAttendance
+      ? fetchAttendanceState({ role: userRole, route: window.location.pathname })
+        .then((nextAttendance) => {
+          if (resolutionId === authResolutionId.current) {
+            setAttendance(nextAttendance)
+            if (studentLoadFailed) {
+              setAttendanceError('The student roster could not be loaded, so attendance classes are unavailable.')
+            }
+          }
+        })
+        .catch((error) => {
+          if (resolutionId === authResolutionId.current) {
+            setAttendanceError(getAttendanceErrorMessage(error))
+          }
+        })
+        .finally(() => {
+          if (resolutionId === authResolutionId.current) setAttendanceLoading(false)
+        })
+      : Promise.resolve()
 
+    const rosterStartedAt = performance.now()
+    const loadedStudents = refreshStudents(nextSession).then((rows) => {
+      logStartupTiming('student-roster', rosterStartedAt, {
+        count: rows?.length ?? null,
+        outcome: rows ? 'loaded' : 'failed',
+      })
+      studentLoadFailed = rows === null
+      if (rows === null) {
+        if (needsAttendance && resolutionId === authResolutionId.current) {
+          setAttendanceError('The student roster could not be loaded, so attendance classes are unavailable.')
+        }
+        throw new Error('Student scope could not be loaded for dependent records.')
+      }
+      return rows
+    })
+    const initialDataStartedAt = performance.now()
     const parallelTasks = createUserDataTasks({
       userRole,
       resolutionId,
       currentResolutionId: () => authResolutionId.current,
-      studentLoadFailed,
       loadedStudents,
-      setAttendance,
-      setAttendanceError,
-      setAttendanceLoading,
       setFees,
       setFeesError,
       setFeesLoading,
@@ -911,7 +966,12 @@ function useAppSessionManager() {
       nextSession,
     })
 
-    await Promise.allSettled(parallelTasks)
+    const startupTasks = needsAttendance ? [...parallelTasks, attendanceTask] : parallelTasks
+    await Promise.allSettled(startupTasks)
+    logStartupTiming('initial-data', initialDataStartedAt, {
+      role: nextSession.role,
+      taskCount: startupTasks.length,
+    })
     return nextSession
   }
 
@@ -924,7 +984,7 @@ function useAppSessionManager() {
 
 
 
-    const resolveUser = async (userId: string) => {
+    const resolveUser = async (userId: string, isStudent: boolean) => {
       if (isPasswordSetupPath()) {
         setAuthLoading(false)
         return
@@ -934,6 +994,24 @@ function useAppSessionManager() {
       studentsRequestId.current += 1
       resolvingUserId.current = userId
       setSession(null)
+      setStudentUserId(null)
+      if (isStudent) {
+        const { data: activeStudent, error: studentError } = await (client as any).rpc('get_my_student_account')
+        if (!alive || resolutionId !== authResolutionId.current) return
+        if (studentError || !activeStudent) {
+          setAuthError('This student account is inactive. Contact the school office.')
+          setAuthLoading(false)
+          resolvingUserId.current = null
+          await signOutSupabase()
+          return
+        }
+        setStudentUserId(userId)
+        resolvedUserId.current = userId
+        resolvingUserId.current = null
+        setAuthError('')
+        setAuthLoading(false)
+        return
+      }
       setAdministration(null)
       setAdministrationLoading(true)
       setAdministrationError('')
@@ -953,7 +1031,12 @@ function useAppSessionManager() {
       setFeesError('')
       setProfilesLoading(true)
       try {
+        const profileStartedAt = performance.now()
         const profile = await getActiveProfile(userId)
+        logStartupTiming('profile', profileStartedAt, {
+          outcome: profile ? 'loaded' : 'not-found',
+          role: profile?.role ?? null,
+        })
         if (!alive || resolutionId !== authResolutionId.current) return
         if (!profile) {
           setAuthError('This account is not configured for CAMVIA access.')
@@ -1001,17 +1084,18 @@ function useAppSessionManager() {
     const { data: authListener } = client.auth.onAuthStateChange((event, authSession) => {
       window.setTimeout(() => {
         if (!alive) return
-        if (event === 'PASSWORD_RECOVERY' || isPasswordSetupPath()) {
+        if (event === 'PASSWORD_RECOVERY' || (authSession && isPasswordSetupPath())) {
           setAuthLoading(false)
           return
         }
         if (authSession?.user) {
-          void resolveUser(authSession.user.id)
+          void resolveUser(authSession.user.id, authSession.user.app_metadata.camvia_account_type === 'student')
         } else {
           authResolutionId.current += 1
           studentsRequestId.current += 1
           resolvingUserId.current = null
           resolvedUserId.current = null
+          setStudentUserId(null)
           resetAppStateToSignedOut({
             setSession,
             setStudents,
@@ -1046,7 +1130,7 @@ function useAppSessionManager() {
         setCommunicationLoading(false)
         setProfilesLoading(false)
       } else if (data.session?.user) {
-        void resolveUser(data.session.user.id)
+        void resolveUser(data.session.user.id, data.session.user.app_metadata.camvia_account_type === 'student')
       } else {
         setAuthLoading(false)
         setStudentsLoading(false)
@@ -1068,8 +1152,25 @@ function useAppSessionManager() {
       setProfilesLoading(false)
     })
 
+    const authTimeoutTimer = window.setTimeout(() => {
+      if (!alive) return
+      setAuthLoading((current) => {
+        if (current) {
+          console.warn('[CAMVIA Auth] Session verification timed out after 5s. Falling back to login.')
+          setStudentsLoading(false)
+          setAttendanceLoading(false)
+          setFeesLoading(false)
+          setCommunicationLoading(false)
+          setProfilesLoading(false)
+          return false
+        }
+        return current
+      })
+    }, 5000)
+
     return () => {
       alive = false
+      window.clearTimeout(authTimeoutTimer)
       authResolutionId.current += 1
       studentsRequestId.current += 1
       resolvingUserId.current = null
@@ -1079,6 +1180,9 @@ function useAppSessionManager() {
   }, [])
 
   const resetForSignOut = () => {
+    setParentMode(false)
+    window.sessionStorage.removeItem('camvia-parent-mode')
+    setStudentUserId(null)
     resolvedUserId.current = null
     setSession(null)
     setAdministration(null)
@@ -1105,6 +1209,9 @@ function useAppSessionManager() {
 
   return {
     session,
+    studentUserId,
+    parentMode,
+    setParentMode,
     setSession,
     authLoading,
     authError,
@@ -1296,14 +1403,17 @@ function useAppActions(params: AppActionsParams) {
           guardian: { name: '', phone: '', email: '' },
         }
         : payload
-      await createLiveStudent(sanitizedPayload, campusId)
+      const createdStudent = await createLiveStudent(sanitizedPayload, campusId)
+      const provision = await supabase?.functions.invoke<{ signInId: string; password?: string }>('create-student-account', { body: { studentId: createdStudent.id, action: 'ensure' } })
+      const credentials = provision?.data?.password ? { signInId: provision.data.signInId, password: provision.data.password } : null
       const refreshedStudents = await refreshStudents(session)
       if (!refreshedStudents || resolvedUserId.current !== session.authUserId) {
         throw new Error('Student was created, but the current student list could not be refreshed.')
       }
       dispatchBuddyEvent('student-created')
       await refreshAlerts(session.authUserId)
-      setToast({ type: 'success', text: 'Student added successfully.' })
+      setToast({ type: credentials ? 'success' : 'info', text: credentials ? 'Student and portal account created.' : 'Student added. Portal account needs provisioning from Student Accounts.' })
+      return credentials
     } catch (error) {
       dispatchBuddyEvent('operation-error')
       const errorObj = typeof error === 'object' && error !== null ? error as Record<string, unknown> : null
@@ -1368,7 +1478,7 @@ function useAppActions(params: AppActionsParams) {
     if (!attendanceClass) throw new Error('This class is outside your authorized attendance scope.')
     try {
       const nextState = await saveLiveAttendance(session, attendanceClass, submission)
-      setAttendance(nextState)
+      setAttendance((current) => mergeAttendanceState(current, nextState))
       dispatchBuddyEvent('attendance-saved')
       void refreshAlerts(session.authUserId)
       return nextState
@@ -1427,7 +1537,7 @@ function useAppActions(params: AppActionsParams) {
     }
     try {
       const nextFees = await recordLiveFeePayment(students, submission)
-      setFees(nextFees)
+      setFees((current) => mergeFeeState(current, nextFees))
       dispatchBuddyEvent('fee-recorded')
       setToast({ type: 'success', text: 'Payment recorded successfully.' })
       await refreshAlerts(session.authUserId)
@@ -1546,7 +1656,7 @@ function useAppActions(params: AppActionsParams) {
         role: session.role,
         route: window.location.pathname,
       })
-      setAttendance(updated)
+      setAttendance((current) => mergeAttendanceState(current, updated))
       setToast({ type: 'success', text: 'Attendance session corrected successfully.' })
       dispatchBuddyEvent('attendance-saved')
     } catch (error) {
@@ -1676,6 +1786,7 @@ function computeVisibleAlerts(params: VisibleAlertsParams) {
 
 type AppAuthHandlersParams = {
   session: SessionUser | null
+  setParentMode: React.Dispatch<React.SetStateAction<boolean>>
   students: Student[]
   startTourForRole: (role: Role) => void
   resetForSignOut: () => void
@@ -1692,6 +1803,7 @@ type AppAuthHandlersParams = {
 function useAppAuthHandlers(params: AppAuthHandlersParams) {
   const {
     session,
+    setParentMode,
     students,
     startTourForRole,
     resetForSignOut,
@@ -1705,12 +1817,24 @@ function useAppAuthHandlers(params: AppAuthHandlersParams) {
     handleRefreshCommunication,
   } = params
 
-  const handleLogin = async (email: string, password: string): Promise<{ role?: Role; error?: string; lockWaitSeconds?: number }> => {
+  const handleLogin = async (identifier: string, password: string, parent = false): Promise<{ role?: Role; student?: boolean; error?: string; lockWaitSeconds?: number }> => {
     if (!isSupabaseConfigured) {
       return { error: 'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY before enabling login.' }
     }
 
-    const result = await signInWithEmail(email, password)
+    const result = await signInWithIdentifier(identifier, password)
+
+    if (result.success && result.student) {
+      setParentMode(parent)
+      if (parent) window.sessionStorage.setItem('camvia-parent-mode', 'true')
+      else window.sessionStorage.removeItem('camvia-parent-mode')
+      return { student: true }
+    }
+
+    if (parent && result.success) {
+      await signOutSupabase()
+      return { error: 'Use a student ID and password for parent access.' }
+    }
 
     if (!result.success || !result.profile) {
       return { error: result.error ?? 'Unable to sign in with Supabase Auth.', lockWaitSeconds: result.lockWaitSeconds }
@@ -1784,6 +1908,9 @@ function PageLoadingState({ message, compact = false }: Readonly<{ message: stri
 function App() {
   const {
     session,
+    studentUserId,
+    parentMode,
+    setParentMode,
     setSession,
     authLoading,
     authError,
@@ -1888,6 +2015,7 @@ function App() {
     handleRefreshAll,
   } = useAppAuthHandlers({
     session,
+    setParentMode,
     students,
     startTourForRole,
     resetForSignOut,
@@ -1903,6 +2031,7 @@ function App() {
 
   const refreshAllRef = useRef(handleRefreshAll)
   const backgroundRefreshInFlight = useRef(false)
+  const lastBackgroundRefreshAt = useRef(0)
 
   useEffect(() => {
     refreshAllRef.current = handleRefreshAll
@@ -1912,8 +2041,17 @@ function App() {
     if (!session?.authUserId) return
 
     const refreshWhenVisible = () => {
-      if (document.visibilityState !== 'visible' || studentsLoading || backgroundRefreshInFlight.current) return
+      const now = Date.now()
+      const initialDataLoading = studentsLoading || attendanceLoading || feesLoading ||
+        communicationLoading || alertsLoading || profilesLoading || administrationLoading
+      if (
+        document.visibilityState !== 'visible' ||
+        initialDataLoading ||
+        backgroundRefreshInFlight.current ||
+        now - lastBackgroundRefreshAt.current < 60_000
+      ) return
       backgroundRefreshInFlight.current = true
+      lastBackgroundRefreshAt.current = now
       void refreshAllRef.current(true).finally(() => {
         backgroundRefreshInFlight.current = false
       })
@@ -1925,7 +2063,16 @@ function App() {
       window.removeEventListener('focus', refreshWhenVisible)
       document.removeEventListener('visibilitychange', refreshWhenVisible)
     }
-  }, [session?.authUserId, studentsLoading])
+  }, [
+    session?.authUserId,
+    studentsLoading,
+    attendanceLoading,
+    feesLoading,
+    communicationLoading,
+    alertsLoading,
+    profilesLoading,
+    administrationLoading,
+  ])
 
   const {
     visibleAlerts,
@@ -1957,18 +2104,24 @@ function App() {
           alertsError={visibleAlertsError}
         >
           <Routes>
-            <Route path="/login" element={<LoginPage onLogin={handleLogin} loading={authLoading} authError={authError} />} />
+            <Route path="/parent-portal" element={studentUserId
+              ? <ParentPortal key={studentUserId} onLogout={handleLogout} />
+              : authLoading ? <PageLoadingState message="Checking session..." /> : <Navigate to="/parent-login" replace />} />
+            <Route path="/student-portal" element={studentUserId
+              ? parentMode ? <Navigate to="/parent-portal" replace /> : <StudentPortal key={studentUserId} onLogout={handleLogout} />
+              : authLoading ? <PageLoadingState message="Checking session..." /> : <Navigate to="/login" replace />} />
+            <Route path="/parent-login" element={studentUserId ? <Navigate to="/parent-portal" replace /> : <LoginPage parentOnly onLogin={handleLogin} loading={authLoading} authError={authError} />} />
+            <Route path="/login" element={studentUserId ? <Navigate to={parentMode ? '/parent-portal' : '/student-portal'} replace /> : <LoginPage onLogin={handleLogin} loading={authLoading} authError={authError} />} />
             <Route path="/set-password" element={<SetPasswordPage mode="invite" />} />
             <Route path="/reset-password" element={<SetPasswordPage mode="reset" />} />
             <Route path="/auth/callback" element={<AuthCallbackHandler />} />
             <Route path="/register/:token" element={<PublicRegistrationPage />} />
 
-            <Route element={<ProtectedRoute user={session} loading={authLoading} />}>
+            <Route element={studentUserId ? <Navigate to={parentMode ? '/parent-portal' : '/student-portal'} replace /> : <ProtectedRoute user={session} loading={authLoading} />}>
               <Route
                 element={
                   <AppShell
                     user={session}
-                    students={students}
                     profiles={liveProfiles}
                     profilesLoading={profilesLoading}
                     alerts={visibleAlerts}
@@ -1983,19 +2136,15 @@ function App() {
                 }
               >
                 <Route path="/" element={<RoleDefaultNavigate session={session} />} />
-                <Route path="/dashboard" element={<DashboardPage user={session!} students={students} attendance={attendance} attendanceLoading={attendanceLoading} attendanceError={attendanceError} onRetry={handleRefreshAttendance} fees={fees} feesLoading={feesLoading} feesError={feesError} onRetryFees={handleRefreshFees} communication={communication} alerts={visibleAlerts} alertsLoading={visibleAlertsLoading} alertsError={visibleAlertsError} onRetryAlerts={handleRefreshAlerts} profiles={liveProfiles} profilesLoading={profilesLoading} profilesError={profilesError} academicYear={administration?.school.academic_year ?? null} />} />
-                <Route path="/finance/dashboard" element={<DashboardPage user={session!} students={students} attendance={attendance} attendanceLoading={attendanceLoading} attendanceError={attendanceError} onRetry={handleRefreshAttendance} fees={fees} feesLoading={feesLoading} feesError={feesError} onRetryFees={handleRefreshFees} communication={communication} alerts={visibleAlerts} alertsLoading={visibleAlertsLoading} alertsError={visibleAlertsError} onRetryAlerts={handleRefreshAlerts} profiles={liveProfiles} profilesLoading={profilesLoading} profilesError={profilesError} academicYear={administration?.school.academic_year ?? null} />} />
-                <Route path="/teacher/dashboard" element={<DashboardPage user={session!} students={students} attendance={attendance} attendanceLoading={attendanceLoading} attendanceError={attendanceError} onRetry={handleRefreshAttendance} fees={fees} feesLoading={feesLoading} feesError={feesError} onRetryFees={handleRefreshFees} communication={communication} alerts={visibleAlerts} alertsLoading={visibleAlertsLoading} alertsError={visibleAlertsError} onRetryAlerts={handleRefreshAlerts} profiles={liveProfiles} profilesLoading={profilesLoading} profilesError={profilesError} academicYear={administration?.school.academic_year ?? null} />} />
+                <Route path="/dashboard" element={<DashboardPage user={session!} students={students} studentsLoading={studentsLoading} attendance={attendance} attendanceLoading={attendanceLoading} attendanceError={attendanceError} onRetry={handleRefreshAttendance} fees={fees} feesLoading={feesLoading} feesError={feesError} onRetryFees={handleRefreshFees} communication={communication} alerts={visibleAlerts} alertsLoading={visibleAlertsLoading} alertsError={visibleAlertsError} onRetryAlerts={handleRefreshAlerts} profiles={liveProfiles} profilesLoading={profilesLoading} profilesError={profilesError} academicYear={administration?.school.academic_year ?? null} />} />
+                <Route path="/finance/dashboard" element={<DashboardPage user={session!} students={students} studentsLoading={studentsLoading} attendance={attendance} attendanceLoading={attendanceLoading} attendanceError={attendanceError} onRetry={handleRefreshAttendance} fees={fees} feesLoading={feesLoading} feesError={feesError} onRetryFees={handleRefreshFees} communication={communication} alerts={visibleAlerts} alertsLoading={visibleAlertsLoading} alertsError={visibleAlertsError} onRetryAlerts={handleRefreshAlerts} profiles={liveProfiles} profilesLoading={profilesLoading} profilesError={profilesError} academicYear={administration?.school.academic_year ?? null} />} />
+                <Route path="/teacher/dashboard" element={<DashboardPage user={session!} students={students} studentsLoading={studentsLoading} attendance={attendance} attendanceLoading={attendanceLoading} attendanceError={attendanceError} onRetry={handleRefreshAttendance} fees={fees} feesLoading={feesLoading} feesError={feesError} onRetryFees={handleRefreshFees} communication={communication} alerts={visibleAlerts} alertsLoading={visibleAlertsLoading} alertsError={visibleAlertsError} onRetryAlerts={handleRefreshAlerts} profiles={liveProfiles} profilesLoading={profilesLoading} profilesError={profilesError} academicYear={administration?.school.academic_year ?? null} />} />
                 <Route
                   path="/students"
                   element={
                     <StudentsPage
-                      key={session?.authUserId}
+                      key={`${session?.authUserId}:${session?.organizationId}:${session?.schoolId}`}
                       user={session!}
-                      students={students}
-                      loading={studentsLoading}
-                      error={studentsError}
-                      onRetry={() => refreshStudents(session!)}
                       onAddStudent={handleAddStudent}
                       onImportStudents={handleImportStudents}
                       onRefresh={() => refreshStudents(session!)}
@@ -2004,7 +2153,7 @@ function App() {
                 />
                 <Route
                   path="/students/:studentId"
-                  element={<StudentDetailPage user={session!} students={students} attendance={attendance} attendanceLoading={attendanceLoading} attendanceError={attendanceError} fees={fees} feesLoading={feesLoading} feesError={feesError} onRetryFees={handleRefreshFees} communication={communication} users={liveProfiles} alerts={visibleAlerts} alertsLoading={visibleAlertsLoading} alertsError={visibleAlertsError} onRefresh={() => refreshStudents(session!)} />}
+                  element={<StudentDetailPage user={session!} attendance={attendance} attendanceLoading={attendanceLoading} attendanceError={attendanceError} fees={fees} feesLoading={feesLoading} feesError={feesError} onRetryFees={handleRefreshFees} communication={communication} users={liveProfiles} alerts={visibleAlerts} alertsLoading={visibleAlertsLoading} alertsError={visibleAlertsError} onRefresh={() => refreshStudents(session!)} />}
                 />
                 <Route
                   path="/attendance"
@@ -2024,12 +2173,21 @@ function App() {
                   element={<StatementsPage user={session!} students={students} studentsLoading={studentsLoading} studentsError={studentsError} onRetryStudents={() => refreshStudents(session!)} kind="account" />}
                 />
                 <Route path="/fees/:studentId" element={<FeeStudentDetailPage user={session!} students={students} feeState={fees} feeLoading={feesLoading} feeError={feesError} onRetry={handleRefreshFees} onRefresh={handleRefreshFees} schoolUsers={liveProfiles} onRecordPayment={handleRecordFeePayment} onCreateInvoice={handleCreateFeeInvoice} />} />
+                <Route path="/notices" element={session?.role === 'finance' ? null : <NoticesPage user={session} students={students} />} />
                 <Route path="/communication" element={<CommunicationPage user={session!} students={students} state={communication} attendance={attendance} fees={fees} users={liveProfiles} loading={communicationLoading} loadError={communicationError} onRetry={handleRefreshCommunication} onRefresh={handleRefreshCommunication} onSaveDraft={handleSaveCommunicationDraft} onOperation={handleCommunicationOperation} onDeleteDraft={handleDeleteCommunicationDraft} />} />
                 <Route path="/alerts" element={<AlertsPage user={session!} alerts={visibleAlerts} loading={visibleAlertsLoading} error={visibleAlertsError} onRetry={handleRefreshAlerts} />} />
                 <Route path="/approvals" element={<ApprovalsPage user={session!} students={students} communication={communication} loading={communicationLoading} error={communicationError} onRetry={handleRefreshCommunication} onOperation={handleCommunicationOperation} />} />
-                <Route path="/ask-edu" element={<AskEduPage />} />
-                <Route path="/reports" element={<ReportsPage user={session!} students={students} attendance={attendance} fees={fees} communication={communication} />} />
+                <Route path="/ask-edu" element={buddyEnabled ? <AskEduPage /> : <RoleDefaultNavigate session={session} />} />
+                <Route path="/reports" element={session ? <ReportsPage key={session.authUserId} user={session} /> : null} />
                 <Route path="/my-classes" element={<MyClassesPage user={session!} students={students} attendance={attendance} attendanceLoading={attendanceLoading} attendanceError={attendanceError} onRetry={handleRefreshAttendance} />} />
+                <Route path="/homework" element={session?.role === 'finance' ? null : <HomeworkPage mode="staff" user={session!} />} />
+                <Route path="/assessments" element={session?.role === 'finance' ? null : <AssessmentsPage mode="staff" user={session!} />} />
+                <Route path="/student-accounts" element={session?.role === 'admin' || session?.role === 'principal' ? <StudentAccountBackfillPage /> : null} />
+                <Route path="/timetable" element={<TimetablePage mode="staff" user={session!} />} />
+                <Route path="/school-setup" element={session?.role === 'admin' ? <SchoolSetupPage /> : null} />
+                <Route path="/school-calendar" element={session?.role === 'admin' ? <SchoolCalendarPage /> : null} />
+                <Route path="/staff-attendance" element={session?.role === 'admin' || session?.role === 'principal' ? <TeacherAttendancePage user={session} /> : null} />
+                <Route path="/my-id-card" element={session?.role === 'teacher' ? <section className="dashboard-page"><TeacherIdCardPanel userId={session.authUserId} showHistory /></section> : null} />
                 <Route
                   path="/administration"
                   element={
@@ -2066,13 +2224,27 @@ function App() {
                   /> : null}
                 />
                 <Route
+                  path="/teachers"
+                  element={session?.role === 'admin' ? <TeachersDirectoryPage
+                    user={session}
+                    profiles={liveProfiles}
+                    campuses={administration?.campuses ?? []}
+                    loading={profilesLoading}
+                    error={profilesError}
+                    onRetry={() => refreshProfiles(session)}
+                    onInviteUser={handleInviteSchoolUser}
+                    onUpdateUser={handleUpdateSchoolUser}
+                    onDeactivateUser={handleDeactivateSchoolUser}
+                  /> : null}
+                />
+                <Route
                   path="/trash"
                   element={session?.role === 'admin' ? <TrashPage onRefreshAll={handleRefreshAll} /> : null}
                 />
               </Route>
             </Route>
 
-            <Route path="*" element={<RoleDefaultNavigate session={session} />} />
+            <Route path="*" element={studentUserId ? <Navigate to={parentMode ? '/parent-portal' : '/student-portal'} replace /> : <RoleDefaultNavigate session={session} />} />
           </Routes>
         </AskCamviaProvider>
       </Suspense>
@@ -2094,7 +2266,7 @@ function ProtectedRoute({ user, loading }: Readonly<{ user: SessionUser | null; 
   }
 
   const route = location.pathname
-  const allowed = allowedRoutes[user.role]
+  const allowed = allowedRoutes[user.role].filter((path) => buddyEnabled || path !== '/ask-edu')
   const isStudentDetailRoute = route.startsWith('/students/') && route !== '/students/'
   const isAttendanceTakeRoute = route.startsWith('/attendance/take/')
   const isFeeDetailRoute = route.startsWith('/fees/') && route !== '/fees/'
@@ -2800,14 +2972,15 @@ function PasswordResetForm({ initialEmail, onCancel }: PasswordResetFormProps) {
   )
 }
 
-function LoginPage({ onLogin, loading, authError }: Readonly<{
-  onLogin: (email: string, password: string) => Promise<{ role?: Role; error?: string; lockWaitSeconds?: number }>
+function LoginPage({ onLogin, loading, authError, parentOnly = false }: Readonly<{
+  onLogin: (identifier: string, password: string, parent?: boolean) => Promise<{ role?: Role; student?: boolean; error?: string; lockWaitSeconds?: number }>
   loading: boolean
   authError: string
+  parentOnly?: boolean
 }>) {
   const navigate = useNavigate()
   const location = useLocation()
-  const [email, setEmail] = useState('')
+  const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
@@ -2847,8 +3020,12 @@ function LoginPage({ onLogin, loading, authError }: Readonly<{
     setSubmitting(true)
     setError('')
     try {
-      const result = await onLogin(email, password)
+      const result = await onLogin(identifier, password, parentOnly)
       setPassword('')
+      if (result.student) {
+        void navigate(parentOnly ? '/parent-portal' : '/student-portal')
+        return
+      }
       if (result.role) {
         void navigate(defaultDashboardForRole(result.role))
         return
@@ -2930,30 +3107,32 @@ function LoginPage({ onLogin, loading, authError }: Readonly<{
 
           {forgotPasswordMode ? (
             <PasswordResetForm
-              initialEmail={email}
+              initialEmail={identifier.includes('@') ? identifier : ''}
               onCancel={() => setForgotPasswordMode(false)}
             />
           ) : (
             <>
               <div className="login-header">
                 <p className="eyebrow">Secure login</p>
-                <h2>Welcome back</h2>
-                <p className="login-intro">Sign in to your CAMVIA account and continue building brighter futures.</p>
+                <h2>{parentOnly ? 'Parent sign in' : 'Welcome back'}</h2>
+                <p className="login-intro">{parentOnly ? "Use your student’s ID and student account password to view their school updates." : "Sign in to your CAMVIA account and continue building brighter futures."}</p>
               </div>
 
               <form onSubmit={handleSubmit} className="login-form" aria-busy={loading || submitting}>
                 <label>
-                  <span>Email</span>
+                  <span>{parentOnly ? 'Student ID' : 'Email or student sign-in ID'}</span>
                   <div className="login-input-field">
                     <Mail aria-hidden="true" />
                     <input
-                      type="email"
+                      type="text"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       autoComplete="username"
                       required
                       disabled={loading || submitting}
-                      value={email}
-                      onChange={(event) => setEmail(event.target.value)}
-                      placeholder="Enter email"
+                      value={identifier}
+                      onChange={(event) => setIdentifier(event.target.value)}
+                      placeholder={parentOnly ? 'Enter student ID' : 'Enter email or student sign-in ID'}
                     />
                   </div>
                 </label>
@@ -2991,7 +3170,7 @@ function LoginPage({ onLogin, loading, authError }: Readonly<{
                   {lockSeconds <= 0 && <ArrowRight size={20} aria-hidden="true" />}
                 </button>
 
-                <button
+                {!parentOnly && <button
                   type="button"
                   className="forgot-password-link"
                   disabled={loading || submitting}
@@ -3000,8 +3179,9 @@ function LoginPage({ onLogin, loading, authError }: Readonly<{
                   }}
                 >
                   Forgot password?
-                </button>
+                </button>}
               </form>
+              <button type="button" className="forgot-password-link" onClick={() => void navigate(parentOnly ? '/login' : '/parent-login')}>{parentOnly ? 'Staff or student sign in' : 'Parent portal'}</button>
             </>
           )}
         </div>
@@ -3018,29 +3198,18 @@ function getPageTitle(pathname: string): string {
 }
 
 function getAppNav(role: Role): NavItem[] {
-  if (role !== 'admin' && role !== 'principal') {
-    return navByRole[role]
-  }
-  const roleNav = navByRole[role]
-  const base = [
-    roleNav[0],
-    roleNav[1],
-    roleNav[2],
-    ...(role === 'admin' ? [navByRole.admin[3]] : []),
-  ]
-  const remaining = roleNav.filter((item) => (
-    item.path !== '/dashboard' &&
-    item.path !== '/students' &&
-    item.path !== '/attendance' &&
-    item.path !== '/fees'
-  )).sort((left, right) => {
-    const order = ['/communication', '/alerts', '/approvals', '/ask-edu', '/reports', '/administration', '/trash']
-    const leftIndex = order.indexOf(left.path)
-    const rightIndex = order.indexOf(right.path)
-    return (leftIndex < 0 ? order.length : leftIndex) - (rightIndex < 0 ? order.length : rightIndex)
-  })
-  return [...base, ...remaining]
+  return [...new Map(navByRole[role].map((item) => [item.path, item])).values()]
 }
+
+const sidebarSections = [
+  { label: 'Overview', paths: ['/dashboard', '/finance/dashboard', '/teacher/dashboard'] },
+  { label: 'People', paths: ['/students', '/student-accounts', '/teachers', '/users', '/my-classes', '/my-id-card'] },
+  { label: 'Academics', paths: ['/timetable', '/attendance', '/staff-attendance', '/homework', '/assessments'] },
+  { label: 'Finance', paths: ['/fees'] },
+  { label: 'Communication', paths: ['/communication', '/notices', '/alerts', '/approvals'] },
+  { label: 'Insights', paths: ['/reports', '/ask-edu'] },
+  { label: 'School settings', paths: ['/school-setup', '/administration', '/trash'] },
+] as const
 
 function getGlobalSearchResults(
   query: string,
@@ -3055,12 +3224,6 @@ function getGlobalSearchResults(
   if (!q) return []
 
   const matchingStudents: GlobalSearchResult[] = students
-    .filter((student) => (
-      `${student.firstName} ${student.lastName} ${student.studentId} ${student.rollNumber} ${student.className} ${student.section} ${student.campus}`
-        .toLocaleLowerCase()
-        .includes(q)
-    ))
-    .slice(0, 6)
     .map((student) => ({
       id: `student-${student.id}`,
       title: `${student.firstName} ${student.lastName}`,
@@ -3100,7 +3263,7 @@ function useAIBuddyLoader(user: SessionUser | null, pathname: string): boolean {
   const [buddyReady, setBuddyReady] = useState(false)
 
   useEffect(() => {
-    if (!user || pathname.startsWith('/statements/')) return
+    if (!buddyEnabled || !user || pathname.startsWith('/statements/')) return
     let cancelled = false
     const activate = () => {
       if (!cancelled) setBuddyReady(true)
@@ -3157,6 +3320,12 @@ function AppSidebar({
   navigate,
 }: AppSidebarProps) {
   const initials = getUserInitials(user.name)
+  const groupedNav: Array<{ label: string; items: NavItem[] }> = sidebarSections.map((section) => ({
+    label: section.label,
+    items: section.paths.flatMap((path) => nav.filter((item) => item.path === path)),
+  })).filter((section) => section.items.length > 0)
+  const ungroupedNav = nav.filter((item) => !sidebarSections.some((section) => section.paths.some((path) => path === item.path)))
+  if (ungroupedNav.length) groupedNav.push({ label: 'More', items: ungroupedNav })
 
 
   return (
@@ -3177,7 +3346,9 @@ function AppSidebar({
       </div>
 
       <nav className="sidebar-nav" aria-label="Primary navigation">
-        {nav.map((item) => {
+        {groupedNav.map((group) => <div className="sidebar-nav-group" key={group.label}>
+          <span className="sidebar-nav-heading">{group.label}</span>
+          {group.items.map((item) => {
           const Icon = item.icon
           const label = (user.role === 'admin' || user.role === 'principal') && item.label === 'Parent Communication'
             ? 'Communication'
@@ -3191,6 +3362,7 @@ function AppSidebar({
               key={item.path}
               type="button"
               className={`nav-item ${isActive ? 'active' : ''}`}
+              aria-current={isActive ? 'page' : undefined}
               onClick={() => {
                 if (attendanceNavigationGuard.shouldBlock(item.path)) return
                 navigate(item.path)
@@ -3202,13 +3374,13 @@ function AppSidebar({
               {isActive ? <span className="nav-active-indicator" aria-hidden="true" /> : null}
             </button>
           )
-        })}
+          })}
+        </div>)}
       </nav>
 
       <div className="sidebar-campus-selector" aria-label={`Selected campus: ${user.campusName}`}>
         <Building2 size={20} aria-hidden="true" />
         <span>{user.campusName}</span>
-        <ChevronDown size={16} aria-hidden="true" />
       </div>
 
       <div className="sidebar-footer">
@@ -3253,7 +3425,6 @@ function AppSidebar({
 
 type AppGlobalSearchProps = Readonly<{
   user: SessionUser
-  students: Student[]
   profiles: SchoolUser[]
   profilesLoading: boolean
   nav: Array<{ path: string; label: string; icon: LucideIcon }>
@@ -3266,7 +3437,6 @@ type AppGlobalSearchProps = Readonly<{
 
 function AppGlobalSearch({
   user,
-  students,
   profiles,
   profilesLoading,
   nav,
@@ -3281,7 +3451,36 @@ function AppGlobalSearch({
   const [selectedSearchResult, setSelectedSearchResult] = useState(0)
   const searchInputRef = useRef<HTMLInputElement>(null)
 
-  const searchResults = getGlobalSearchResults(searchQuery, user, students, profiles, profilesLoading, nav)
+  const [studentSearch, setStudentSearch] = useState<{ scope: string; students: Student[] }>({ scope: '', students: [] })
+  const organizationId = user?.organizationId
+  const schoolId = user?.schoolId
+  const authUserId = user?.authUserId
+  const studentQuery = searchQuery.trim().slice(0, 120)
+  const searchScope = JSON.stringify([authUserId, organizationId, schoolId, studentQuery])
+  const searchResults = getGlobalSearchResults(
+    searchQuery, user, studentSearch.scope === searchScope ? studentSearch.students : [], profiles, profilesLoading, nav,
+  )
+
+  useEffect(() => {
+    if (!organizationId || !schoolId || !studentQuery) return
+    let active = true
+    const timeout = window.setTimeout(() => {
+      void fetchStudentRosterPage({ organizationId, schoolId }, { search: studentQuery, pageSize: 6 })
+        .then(({ students }) => {
+          if (active) {
+            setStudentSearch({ scope: searchScope, students })
+            setSelectedSearchResult(0)
+          }
+        })
+        .catch(() => {
+          if (active) setStudentSearch({ scope: searchScope, students: [] })
+        })
+    }, 250)
+    return () => {
+      active = false
+      window.clearTimeout(timeout)
+    }
+  }, [organizationId, schoolId, studentQuery, searchScope])
 
   useEffect(() => {
     if (!searchMobileOpen) return
@@ -3588,7 +3787,6 @@ type AppTopBarProps = Readonly<{
   sidebarOpen: boolean
   setSidebarOpen: React.Dispatch<React.SetStateAction<boolean>>
   activeAlerts: AlertItem[]
-  students: Student[]
   profiles: SchoolUser[]
   profilesLoading: boolean
   nav: Array<{ path: string; label: string; icon: LucideIcon }>
@@ -3603,7 +3801,6 @@ function AppTopBar({
   sidebarOpen,
   setSidebarOpen,
   activeAlerts,
-  students,
   profiles,
   profilesLoading,
   nav,
@@ -3669,7 +3866,7 @@ function AppTopBar({
         <div className="topbar-actions">
           <AppGlobalSearch
             user={user}
-            students={students}
+
             profiles={profiles}
             profilesLoading={profilesLoading}
             nav={nav}
@@ -3726,7 +3923,6 @@ function AppTopBar({
 
 function AppShell({
   user,
-  students,
   profiles,
   profilesLoading,
   alerts = [],
@@ -3739,7 +3935,6 @@ function AppShell({
   onRestartTour,
 }: Readonly<{
   user: SessionUser | null
-  students: Student[]
   profiles: SchoolUser[]
   profilesLoading: boolean
   alerts?: AlertItem[]
@@ -3820,7 +4015,6 @@ function AppShell({
             sidebarOpen={sidebarOpen}
             setSidebarOpen={setSidebarOpen}
             activeAlerts={activeAlerts}
-            students={students}
             profiles={profiles}
             profilesLoading={profilesLoading}
             nav={nav}
@@ -3843,7 +4037,9 @@ function AppShell({
           ) : null}
 
           <main className="page-content">
-            <Outlet />
+            <Suspense fallback={<PageLoadingState message="Loading page…" compact />}>
+              <Outlet />
+            </Suspense>
           </main>
         </div>
         {buddyReady && !location.pathname.startsWith('/statements/') ? (
@@ -3895,9 +4091,10 @@ function WalkthroughModal({ steps, onClose, onComplete }: Readonly<{ steps: Read
   )
 }
 
-function DashboardPage({ user, students, attendance, attendanceLoading, attendanceError, onRetry, fees, feesLoading, feesError, onRetryFees, communication, alerts, alertsLoading, alertsError, onRetryAlerts, profiles, profilesLoading, profilesError, academicYear }: Readonly<{
+function DashboardPage({ user, students, studentsLoading, attendance, attendanceLoading, attendanceError, onRetry, fees, feesLoading, feesError, onRetryFees, communication, alerts, alertsLoading, alertsError, onRetryAlerts, profiles, profilesLoading, profilesError, academicYear }: Readonly<{
   user: SessionUser | null
   students: Student[]
+  studentsLoading: boolean
   attendance: AttendanceState
   attendanceLoading: boolean
   attendanceError: string
@@ -3916,39 +4113,174 @@ function DashboardPage({ user, students, attendance, attendanceLoading, attendan
   profilesError: string
   academicYear: string | null
 }>) {
-  const [status, setStatus] = useState<'ready' | 'error'>('ready')
+  const [studentSummaryResult, setStudentSummaryResult] = useState<{
+    scopeKey: string
+    summary: DashboardStudentSummary
+  } | null>(null)
+  const [studentSummaryFailure, setStudentSummaryFailure] = useState<{
+    scopeKey: string
+    message: string
+  } | null>(null)
+  const [studentSummaryRetry, setStudentSummaryRetry] = useState(0)
+  const [attendanceSummaryResult, setAttendanceSummaryResult] = useState<{
+    scopeKey: string
+    summary: DashboardAttendanceSummary
+  } | null>(null)
+  const [attendanceSummaryFailure, setAttendanceSummaryFailure] = useState<{
+    scopeKey: string
+    message: string
+  } | null>(null)
+  const [attendanceSummaryRetry, setAttendanceSummaryRetry] = useState(0)
+  const summaryScopeKey = user
+    ? `${user.authUserId}:${user.role}:${user.organizationId ?? ''}:${user.schoolId ?? ''}:${user.campusId ?? ''}`
+    : ''
+  const requiresStudentSummary = Boolean(user && user.role !== 'finance')
+  const requiresAttendanceSummary = Boolean(user && user.role !== 'finance')
+  const studentSummary = studentSummaryResult?.scopeKey === summaryScopeKey
+    ? studentSummaryResult.summary
+    : null
+  const dashboardAttendanceSummary = attendanceSummaryResult?.scopeKey === summaryScopeKey
+    ? attendanceSummaryResult.summary
+    : null
+  const studentSummaryError = studentSummaryFailure?.scopeKey === summaryScopeKey
+    ? studentSummaryFailure.message
+    : ''
+  const attendanceSummaryError = attendanceSummaryFailure?.scopeKey === summaryScopeKey
+    ? attendanceSummaryFailure.message
+    : ''
+  const studentSummaryLoading = requiresStudentSummary && !studentSummary && !studentSummaryError
+  const attendanceSummaryLoading = requiresAttendanceSummary && !dashboardAttendanceSummary && !attendanceSummaryError
+
+  useEffect(() => {
+    let active = true
+    if (!summaryScopeKey || !requiresStudentSummary) return () => {
+      active = false
+    }
+
+    void fetchDashboardStudentSummary()
+      .then((summary) => {
+        if (active) setStudentSummaryResult({ scopeKey: summaryScopeKey, summary })
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setStudentSummaryFailure({
+            scopeKey: summaryScopeKey,
+            message: error instanceof Error
+              ? error.message
+              : 'Authorized dashboard student statistics could not be loaded.',
+          })
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [summaryScopeKey, requiresStudentSummary, studentSummaryRetry])
+
+  useEffect(() => {
+    let active = true
+    if (!summaryScopeKey || !requiresAttendanceSummary) return () => {
+      active = false
+    }
+
+    void fetchDashboardAttendanceSummary()
+      .then((summary) => {
+        if (active) setAttendanceSummaryResult({ scopeKey: summaryScopeKey, summary })
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setAttendanceSummaryFailure({
+            scopeKey: summaryScopeKey,
+            message: error instanceof Error
+              ? error.message
+              : 'Authorized dashboard attendance statistics could not be loaded.',
+          })
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [summaryScopeKey, requiresAttendanceSummary, attendanceSummaryRetry])
 
   if (!user) {
     return null
   }
 
-  if (status === 'error') {
-    return <DashboardErrorState onRetry={() => setStatus('ready')} />
+  if (requiresStudentSummary && studentSummaryError) {
+    return (
+      <DashboardErrorState
+        message={studentSummaryError}
+        onRetry={() => {
+          setStudentSummaryFailure(null)
+          setStudentSummaryRetry((attempt) => attempt + 1)
+        }}
+      />
+    )
   }
 
-  if (attendanceLoading || feesLoading) {
+  if (requiresAttendanceSummary && attendanceSummaryError) {
+    return (
+      <DashboardErrorState
+        message={attendanceSummaryError}
+        onRetry={() => {
+          setAttendanceSummaryFailure(null)
+          setAttendanceSummaryRetry((attempt) => attempt + 1)
+        }}
+      />
+    )
+  }
+
+  if (
+    studentSummaryLoading ||
+    attendanceSummaryLoading ||
+    (requiresStudentSummary && !studentSummary) ||
+    (requiresAttendanceSummary && !dashboardAttendanceSummary) ||
+    studentsLoading ||
+    attendanceLoading ||
+    feesLoading
+  ) {
     return <DashboardLoadingState role={user.role} />
   }
 
-  const config = buildDashboardConfig(user, students, attendance, fees, communication, alerts, {
-    attendanceUnavailable: Boolean(attendanceError),
+  const config = buildDashboardConfig(user, students, attendance, fees, communication, alerts, studentSummary, dashboardAttendanceSummary, {
+    attendanceUnavailable: Boolean(attendanceSummaryError),
     feesUnavailable: Boolean(feesError),
     alertsUnavailable: alertsLoading || Boolean(alertsError),
   })
 
-  if (!config || config.stats.length === 0) {
+  if (!config) {
+    return (
+      <DashboardErrorState
+        message="Authorized dashboard statistics could not be loaded."
+        onRetry={() => setStudentSummaryRetry((attempt) => attempt + 1)}
+      />
+    )
+  }
+
+  if (config.stats.length === 0) {
     return <EmptyDashboardState role={user.role} />
   }
 
   let dashboard: ReactNode
   if (user.role === 'admin' || user.role === 'principal') {
+    if (!studentSummary || !dashboardAttendanceSummary) {
+      return (
+        <DashboardErrorState
+          message="Authorized dashboard statistics could not be loaded."
+          onRetry={() => {
+            setStudentSummaryFailure(null)
+            setAttendanceSummaryFailure(null)
+            setStudentSummaryRetry((attempt) => attempt + 1)
+            setAttendanceSummaryRetry((attempt) => attempt + 1)
+          }}
+        />
+      )
+    }
     dashboard = (
       <SchoolDashboard
         user={user}
         config={config}
-        students={students}
-        attendance={attendance}
-        attendanceError={Boolean(attendanceError)}
+        studentSummary={studentSummary}
+        dashboardAttendanceSummary={dashboardAttendanceSummary}
         profiles={profiles}
         profilesLoading={profilesLoading}
         profilesError={profilesError}
@@ -3996,10 +4328,10 @@ function getAttendanceStatSubLabel(attendanceUnavailable: boolean, total: number
   if (attendanceUnavailable) {
     return 'Attendance data unavailable'
   }
-  if (total) {
-    return `${total} of ${authorizedCount} authorized students recorded`
+  if (!authorizedCount) {
+    return 'No active students in authorized scope'
   }
-  return 'No attendance recorded today'
+  return `Recording completion: ${total} of ${authorizedCount} authorized students`
 }
 
 function getGeneralBriefSummary(total: number, rate: string, scopeText: string, attentionCount: number): string {
@@ -4161,6 +4493,26 @@ function buildFinanceDashboardConfig(params: FinanceDashboardParams): DashboardC
   }
 }
 
+function getDashboardAttendanceCounts(summary: DashboardAttendanceSummary, date: string) {
+  const counts = summary.dailyCounts
+    .filter((item) => item.date === date)
+    .reduce(
+      (total, item) => {
+        total.present += item.present
+        total.late += item.late
+        total.absent += item.absent
+        return total
+      },
+      { present: 0, late: 0, absent: 0 },
+    )
+  const total = counts.present + counts.late + counts.absent
+  return {
+    ...counts,
+    total,
+    rate: total ? Math.round(((counts.present + counts.late) / total) * 100) : null,
+  }
+}
+
 function buildDashboardConfig(
   user: SessionUser,
   students: Student[],
@@ -4168,8 +4520,10 @@ function buildDashboardConfig(
   fees: FeeState,
   communication: CommunicationState,
   liveAlerts: AlertItem[],
+  studentSummary: DashboardStudentSummary | null,
+  dashboardAttendanceSummary: DashboardAttendanceSummary | null,
   availability?: DashboardAvailability,
-): DashboardConfig {
+): DashboardConfig | null {
   const attendanceUnavailable = availability?.attendanceUnavailable ?? false
   const feesUnavailable = availability?.feesUnavailable ?? false
   const alertsUnavailable = availability?.alertsUnavailable ?? false
@@ -4204,13 +4558,14 @@ function buildDashboardConfig(
     })
   }
 
+  if (!studentSummary || !dashboardAttendanceSummary) return null
+
   const today = schoolDateKey(user.schoolTimezone)
-  const classes = getAttendanceClasses(students)
-  const todayCounts = getAttendanceForScope(attendance, classes, today).counts
+  const todayCounts = getDashboardAttendanceCounts(dashboardAttendanceSummary, today)
   const attendanceAttention = getAttendanceAttention(attendance, students)
   const rate = todayCounts.rate === null ? '—' : `${todayCounts.rate}%`
   const activeAlertCount = alertsUnavailable ? '—' : String(visibleAlerts.filter((alert) => alert.status !== 'RESOLVED').length)
-  const authorizedStudentCount = classes.reduce((total, item) => total + item.students.length, 0)
+  const authorizedStudentCount = studentSummary.activeStudentCount
 
   const statContext: GeneralStatContext = {
     userRole: user.role,
@@ -4225,7 +4580,7 @@ function buildDashboardConfig(
     todayPresent: todayCounts.present,
     todayAbsent: todayCounts.absent,
     activeAlertCount,
-    classesCount: classes.length,
+    classesCount: studentSummary.sectionCounts.length,
   }
 
   const stats = fixture.stats.map((stat) => buildGeneralStat(stat, statContext))
@@ -4818,7 +5173,7 @@ function DashboardLoadingState({ role }: Readonly<{ role: Role }>) {
   )
 }
 
-function DashboardErrorState({ onRetry }: Readonly<{ onRetry: () => void }>) {
+function DashboardErrorState({ message, onRetry }: Readonly<{ message: string; onRetry: () => void }>) {
   return (
     <section className="dashboard-page">
       <div className="empty-state-card error-card">
@@ -4826,7 +5181,7 @@ function DashboardErrorState({ onRetry }: Readonly<{ onRetry: () => void }>) {
           <AlertTriangle size={22} />
         </div>
         <h1>We couldn't load the dashboard.</h1>
-        <p>Something went wrong while gathering your school summary.</p>
+        <p>{message}</p>
         <button type="button" className="primary-button small-button" onClick={onRetry}>Try Again</button>
       </div>
     </section>
@@ -4857,9 +5212,8 @@ function EmptyDashboardState({ role }: Readonly<{ role: Role }>) {
 function SchoolDashboard({
   user,
   config,
-  students,
-  attendance,
-  attendanceError,
+  studentSummary,
+  dashboardAttendanceSummary,
   profiles,
   profilesLoading,
   profilesError,
@@ -4867,16 +5221,14 @@ function SchoolDashboard({
 }: Readonly<{
   user: SessionUser
   config: DashboardConfig
-  students: Student[]
-  attendance: AttendanceState
-  attendanceError: boolean
+  studentSummary: DashboardStudentSummary
+  dashboardAttendanceSummary: DashboardAttendanceSummary
   profiles: SchoolUser[]
   profilesLoading: boolean
   profilesError: string
   academicYear: string | null
 }>) {
   const navigate = useNavigate()
-  const activeStudents = students.filter((student) => student.status === 'Active')
   const attendanceStat = config.stats.find((stat) => stat.label === 'Attendance')
 
   return (
@@ -4898,19 +5250,17 @@ function SchoolDashboard({
           badgeText=""
         >
           <AttendanceOverview
-            attendance={attendance}
-            students={activeStudents}
+            summary={dashboardAttendanceSummary}
             schoolTimezone={user.schoolTimezone}
             currentRate={attendanceStat?.value ?? '—'}
-            error={attendanceError}
           />
         </DashboardSection>
         <DashboardSection
           title="Student Distribution"
           icon={<Users size={18} className="panel-title-icon text-blue" />}
-          badgeText={`${activeStudents.length} students`}
+          badgeText={`${studentSummary.activeStudentCount} students`}
         >
-          <StudentDistribution students={activeStudents} />
+          <StudentDistribution summary={studentSummary} />
         </DashboardSection>
       </div>
 
@@ -5065,17 +5415,13 @@ function AttendanceChartLegend({
 }
 
 function AttendanceOverview({
-  attendance,
-  students,
+  summary,
   schoolTimezone,
   currentRate,
-  error,
 }: Readonly<{
-  attendance: AttendanceState
-  students: Student[]
+  summary: DashboardAttendanceSummary
   schoolTimezone?: string | null
   currentRate: string
-  error: boolean
 }>) {
   const [timeframe, setTimeframe] = useState<AttendanceOverviewTimeframe>('weekly')
   const [activeBar, setActiveBar] = useState<{
@@ -5088,12 +5434,17 @@ function AttendanceOverview({
   const [highlightedSeries, setHighlightedSeries] = useState<string | null>(null)
 
   const chartData = useMemo(
-    () => (error ? null : getGroupedAttendanceChartData(attendance, students, timeframe, schoolTimezone)),
-    [attendance, students, timeframe, schoolTimezone, error],
+    () => getGroupedAttendanceChartDataFromDailyCounts(
+      summary.classNames,
+      summary.dailyCounts,
+      timeframe,
+      schoolTimezone,
+    ),
+    [summary, timeframe, schoolTimezone],
   )
 
-  if (error || !chartData?.buckets.length || !chartData.series.length) {
-    return <AttendanceOverviewEmpty error={error} />
+  if (!chartData.buckets.length || !chartData.series.length) {
+    return <AttendanceOverviewEmpty error={false} />
   }
 
   const width = 640
@@ -5282,22 +5633,21 @@ function formatClassName(name: string): string {
   return trimmed
 }
 
-function StudentDistribution({ students }: Readonly<{ students: Student[] }>) {
+function StudentDistribution({ summary }: Readonly<{ summary: DashboardStudentSummary }>) {
   const { groups, totalClasses, avgClassSize, topClassName } = useMemo(() => {
     const counts = new Map<string, number>()
-    for (const student of students) {
-      const className = formatClassName(student.className)
-      counts.set(className, (counts.get(className) ?? 0) + 1)
+    for (const { className, studentCount } of summary.classCounts) {
+      const label = formatClassName(className)
+      counts.set(label, (counts.get(label) ?? 0) + studentCount)
     }
-    const sortedByClass = [...counts.entries()]
-      .sort(([leftName], [rightName]) => compareClassNames(leftName, rightName))
-    const sortedByCount = [...counts.entries()]
-      .sort(([leftName, leftCount], [rightName, rightCount]) => rightCount - leftCount || compareClassNames(leftName, rightName))
-    const visible = sortedByClass.map(([label, count]) => ({ label, count }))
-
-    const totalCls = counts.size
-    const avg = totalCls > 0 ? Math.round(students.length / totalCls) : 0
-    const top = sortedByCount.length > 0 ? sortedByCount[0][0] : '—'
+    const visible = [...counts.entries()]
+      .map(([label, count]) => ({ label, count }))
+      .sort((left, right) => compareClassNames(left.label, right.label))
+    const sortedByCount = [...visible]
+      .sort((left, right) => right.count - left.count || compareClassNames(left.label, right.label))
+    const totalCls = visible.length
+    const avg = totalCls > 0 ? Math.round(summary.activeStudentCount / totalCls) : 0
+    const top = sortedByCount.length > 0 ? sortedByCount[0].label : '—'
 
     return {
       groups: visible,
@@ -5305,9 +5655,9 @@ function StudentDistribution({ students }: Readonly<{ students: Student[] }>) {
       avgClassSize: avg,
       topClassName: top,
     }
-  }, [students])
+  }, [summary])
 
-  if (!students.length) {
+  if (!summary.activeStudentCount) {
     return (
       <div className="executive-chart-empty">
         <span className="executive-empty-icon"><Users size={18} /></span>
@@ -5322,8 +5672,8 @@ function StudentDistribution({ students }: Readonly<{ students: Student[] }>) {
   const circumference = 2 * Math.PI * radius
   const segments = groups.map((group, index) => ({
     group,
-    length: (group.count / students.length) * circumference,
-    offset: (groups.slice(0, index).reduce((total, previous) => total + previous.count, 0) / students.length) * circumference,
+    length: (group.count / summary.activeStudentCount) * circumference,
+    offset: (groups.slice(0, index).reduce((total, previous) => total + previous.count, 0) / summary.activeStudentCount) * circumference,
   }))
 
   return (
@@ -5348,13 +5698,13 @@ function StudentDistribution({ students }: Readonly<{ students: Student[] }>) {
             ))}
           </svg>
           <div className="distribution-total">
-            <strong>{students.length}</strong>
+            <strong>{summary.activeStudentCount}</strong>
             <span>students</span>
           </div>
         </div>
         <ul className={groups.length > 5 ? 'distribution-legend is-multi-col' : 'distribution-legend'}>
           {groups.map((group, index) => {
-            const pct = Math.round((group.count / students.length) * 100)
+            const pct = Math.round((group.count / summary.activeStudentCount) * 100)
             const color = colors[index % colors.length]
             return (
               <li key={group.label} className="distribution-legend-item">
@@ -6140,6 +6490,7 @@ function MyClassesPage({
   onRetry: () => void
 }>) {
   const navigate = useNavigate()
+  const subjectAssignments = (user.subjectAssignments ?? []).filter((assignment) => assignment.active)
   const classes = user.teacherAssignments
     .filter((assignment) => assignment.active)
     .map((assignment) => ({
@@ -6171,8 +6522,8 @@ function MyClassesPage({
           <h1>My Classes</h1>
           <p className="student-muted">Authorized class schedules and assigned teaching sections.</p>
         </div>
-        {classes.length ? (
-          <span className="badge-soft">{classes.length} {classes.length === 1 ? 'class' : 'classes'}</span>
+        {classes.length || subjectAssignments.length ? (
+          <span className="badge-soft">{classes.length} class teacher · {subjectAssignments.length} subject {subjectAssignments.length === 1 ? 'assignment' : 'assignments'}</span>
         ) : null}
       </div>
 
@@ -6231,13 +6582,14 @@ function MyClassesPage({
             )
           })}
         </div>
-      ) : (
+      ) : !subjectAssignments.length ? (
         <div className="empty-state-card">
           <div className="empty-icon"><BookOpenText size={22} /></div>
           <h1>No assigned classes</h1>
           <p>Class assignments will appear here once your schedule is active.</p>
         </div>
-      )}
+      ) : null}
+      {subjectAssignments.length ? <div className="teacher-scope-editor"><h2>Subjects I teach</h2><div className="teacher-classes-grid">{subjectAssignments.map((assignment) => <article className="teacher-class-card" key={assignment.id}><span className="teacher-class-code">{assignment.class_name}-{assignment.section}</span><h4 className="teacher-class-label">{assignment.subject_name}</h4><p>Class {assignment.class_name}, Section {assignment.section}</p></article>)}</div></div> : null}
     </section>
   )
 }

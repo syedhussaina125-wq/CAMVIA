@@ -20,6 +20,7 @@ import { RecordActionMenu, DestructiveActionModal } from './components/RecordAct
 import { InvoiceEditModal } from './components/InvoiceEditModal'
 import { WhatsAppComposer } from './components/WhatsAppComposer'
 import { createBulkFeeInvoices, updateFeeInvoice, voidFeeInvoice, voidFeePayment } from './services/fees'
+import { exportToCsv } from './services/buddyExport'
 import { formatRpcErrorMessage } from './utils/errorMapping'
 import { compareClassNames, compareNaturalText } from './utils/sortOrder'
 import { addCalendarDays, schoolDateKey, schoolMonthKey } from './utils/schoolTimezone'
@@ -100,6 +101,7 @@ export function FeesPage(props: FeesPagesProps) {
     .filter((invoice) => !classFilter || invoice.student.className === classFilter)
     .map((invoice) => invoice.student.section))].sort(compareNaturalText)
 
+  const overdueExport = filteredInvoices.filter((invoice) => invoice.status === 'Overdue')
   const metrics = getFeeMetrics(filteredInvoices)
   const overdueInvoices = allInvoices
     .filter((invoice) => invoice.overdueDays > 0)
@@ -112,9 +114,18 @@ export function FeesPage(props: FeesPagesProps) {
       <div className="fees-page-heading">
         <div>
           <h1>Fees &amp; Collections</h1>
-          <p>Track collections, outstanding balances, and follow-up priorities.</p>
+          <p>Create fee invoices, track outstanding balances, and record payments received.</p>
         </div>
         <div className="fees-heading-actions">
+          <button type="button" className="secondary-button small-button" disabled={!overdueExport.length} onClick={() => exportToCsv({
+            title: 'Overdue Fees',
+            filename: `overdue-fees-${schoolDateKey(props.user.schoolTimezone)}`,
+            columns: ['Student ID', 'Student', 'Campus', 'Class', 'Section', 'Period', 'Due date', 'Outstanding'],
+            rows: overdueExport.map(({ student, month, dueDate, outstandingAmount }) => [
+              student.studentId, `${student.firstName} ${student.lastName}`, student.campus, student.className,
+              student.section, month, dueDate, outstandingAmount,
+            ]),
+          })}>Download Filtered Overdue Fees</button>
           <button
             type="button"
             className="secondary-button small-button"
@@ -579,7 +590,7 @@ function PaymentForm({ invoice, timeZone, onRecord }: {
 
   return (
     <section className="fees-panel payment-form-panel">
-      <div className="fees-panel-heading"><div><h2>Record payment</h2><p>Balance due: <strong>{formatCurrency(invoice.outstandingAmount)}</strong></p></div></div>
+      <div className="fees-panel-heading"><div><h2>Record a received payment</h2><p>Balance due: <strong>{formatCurrency(invoice.outstandingAmount)}</strong></p></div></div>
       <form className="fee-payment-form" onSubmit={handleSubmit}>
         <label>Amount<input type="number" min="0.01" max={invoice.outstandingAmount} step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
         <label>Payment date<input type="date" max={currentDate} required value={date} onChange={(event) => setDate(event.target.value)} /></label>

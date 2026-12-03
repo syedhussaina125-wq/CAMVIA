@@ -1,0 +1,21 @@
+.school-setup-page { display: grid; gap: var(--ui-space-5); }
+.school-setup-summary { display: grid; grid-template-columns: repeat(auto-fit,minmax(175px,1fr)); gap: .8rem; }
+.school-setup-summary .panel-card { display: grid; gap: .3rem; }
+.school-setup-summary strong { font-size: 1.2rem; }
+.school-setup-summary small { color: #64748b; }
+.school-setup-links { display: flex; flex-wrap: wrap; gap: .7rem; }
+.school-setup-links a { padding: .6rem .85rem; border: 1px solid #c9d9fa; border-radius: .7rem; color: #2451a7; text-decoration: none; }
+.school-setup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-space-4); align-items: start; }
+@media(max-width:860px) { .school-setup-grid { grid-template-columns: 1fr; } }
+.school-setup-form { display: grid; gap: .65rem; margin-top: 1rem; }
+.school-setup-form label { display: grid; gap: .3rem; }
+.school-setup-list { max-height: 18rem; overflow: auto; }
+.school-setup-list > div { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .55rem 0; border-bottom: 1px solid #e6edf7; }
+.school-setup-list > div > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.school-setup-row-actions { display: flex; flex-wrap: nowrap; flex-shrink: 0; gap: .4rem; justify-content: flex-end; }
+.school-setup-days,.school-setup-periods { display: flex; flex-wrap: wrap; gap: .65rem; margin: .8rem 0 1.1rem; }
+.school-setup-days label { display: inline-flex; flex-direction: row; gap: .45rem; align-items: center; padding: .45rem .75rem; border: 1px solid #dbe4f1; border-radius: .5rem; cursor: pointer; font-size: .9rem; }
+.school-setup-days input { width: auto; margin: 0; }
+.school-setup-grid .primary-button { width: fit-content; }
+.school-setup-period-form { grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); align-items: end; }
+@media(max-width:480px) { .school-setup-list > div { flex-direction: column; align-items: flex-start; } .school-setup-row-actions { width: 100%; justify-content: flex-start; } }

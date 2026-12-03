@@ -1,0 +1,27 @@
+.homework-page{display:grid;gap:var(--ui-space-5);padding:0;width:100%;max-width:1400px;margin:0 auto;color:var(--camvia-text-primary)}
+.homework-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.homework-heading h1{margin:0;font-size:var(--ui-page-title)}.homework-heading p{margin:var(--ui-space-2) 0 0;color:var(--camvia-text-secondary)}
+.homework-heading span,.homework-label{font-size:.82rem;font-weight:700;color:#2563eb}
+.homework-layout{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:var(--ui-space-4);align-items:start}
+.homework-layout:has(> :only-child){grid-template-columns:1fr}
+.homework-layout:has(> :only-child) .homework-list{grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:1rem}
+.homework-list{display:grid;gap:10px}
+.homework-card{background:#fff;border:1px solid var(--camvia-border);border-radius:var(--ui-card-radius);padding:var(--ui-space-6);box-shadow:var(--camvia-shadow-card)}
+.homework-list-item{width:100%;text-align:left;display:grid;gap:7px;cursor:pointer;color:inherit;font:inherit}
+.homework-list-item:hover,.homework-list-item.is-selected{border-color:#5c91ff;background:#f5f9ff}
+.homework-list-item strong{font-size:1rem}.homework-list-item small{color:#63769c}
+.homework-detail h2{margin:8px 0}.homework-instructions{white-space:pre-wrap;line-height:1.6}
+.homework-form{display:grid;gap:13px}.homework-form h2,.homework-form h3{margin:0}
+.homework-form label{display:grid;gap:6px;font-weight:650;font-size:.9rem}
+.homework-form input,.homework-form select,.homework-form textarea,.homework-review-form input{width:100%;box-sizing:border-box;border:1px solid #cbdbf4;border-radius:10px;padding:11px 12px;font:inherit;background:#f9fbff;color:#18285d}
+.homework-form button{justify-self:start}.homework-review,.homework-submissions{border-top:1px solid #e1e9f6;margin-top:22px;padding-top:16px}
+.homework-student{border:1px solid #e1e9f6;border-radius:12px;padding:14px;margin:10px 0;display:grid;gap:7px}
+.homework-student small,.homework-student span{color:#66789c}.homework-student p{margin:0;white-space:pre-wrap}
+.homework-review-form{display:grid;grid-template-columns:minmax(0,1fr) 130px auto;gap:8px}
+.homework-tabs,.homework-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.homework-tabs button{border:1px solid #d5e3f7;border-radius:10px;background:#f4f8ff;color:#263c7c;padding:9px 16px;font:inherit;cursor:pointer}
+.homework-tabs button.active{background:#245fe0;color:#fff;border-color:#245fe0}
+.homework-check{display:flex!important;align-items:center;gap:8px!important}
+.homework-check input{width:auto!important}
+.homework-edit{border-top:1px solid #e1e9f6;margin-top:20px;padding-top:18px}
+@media(max-width:760px){.homework-layout{grid-template-columns:1fr}.homework-review-form{grid-template-columns:1fr}.homework-heading{align-items:start;flex-direction:column}}

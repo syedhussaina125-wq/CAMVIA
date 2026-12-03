@@ -98,7 +98,9 @@ export function canAccessStudent(student: Student, access: StudentAccess): boole
   return isStudentAssignedToTeacher(student, access)
 }
 
-export function canViewStudentTab(role: Role, tab: 'Overview' | 'Attendance' | 'Fees' | 'Communication' | 'Statements'): boolean {
+export function canViewStudentTab(role: Role, tab: 'Overview' | 'Attendance' | 'Fees' | 'Communication' | 'Statements' | 'ID Card'): boolean {
+  if (tab === 'ID Card') return role === 'admin' || role === 'teacher'
+
   if (tab === 'Statements') {
     return true
   }

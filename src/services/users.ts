@@ -28,6 +28,8 @@ type AssignmentRow = {
   active: boolean
 }
 
+type SubjectAssignmentRow = AssignmentRow & { subject_name: string }
+
 type QueryResult<Row> = {
   data: Row[] | null
   error: unknown
@@ -75,7 +77,7 @@ export async function fetchProfiles(): Promise<SchoolUser[]> {
   }
 
   const campusIds = [...new Set(profiles.map((profile) => profile.campus_id).filter((id): id is string => id !== null))]
-  const [campusResults, assignmentResults] = await Promise.all([
+  const [campusResults, assignmentResults, subjectResults] = await Promise.all([
     mapConcurrent<string[], QueryResult<CampusRow>>(batches(campusIds, idBatchSize), async (ids) =>
       await client.from('campuses').select('id, name').in('id', ids),
     ),
@@ -84,12 +86,18 @@ export async function fetchProfiles(): Promise<SchoolUser[]> {
         .select('user_id, campus_id, class_name, section, active')
         .in('user_id', ids),
     ),
+    mapConcurrent<string[], QueryResult<SubjectAssignmentRow>>(batches(profiles.map((profile) => profile.id), idBatchSize), async (ids) =>
+      await client.from('teacher_subject_assignments')
+        .select('user_id, campus_id, class_name, section, subject_name, active')
+        .in('user_id', ids),
+    ),
   ])
-  for (const result of [...campusResults, ...assignmentResults]) {
+  for (const result of [...campusResults, ...assignmentResults, ...subjectResults]) {
     if (result.error) throw result.error
   }
   const campusRows = campusResults.flatMap((result) => (result.data ?? []) as CampusRow[])
   const assignmentRows = assignmentResults.flatMap((result) => (result.data ?? []) as AssignmentRow[])
+  const subjectRows = subjectResults.flatMap((result) => (result.data ?? []) as SubjectAssignmentRow[])
   const campusNames = new Map<string, string>(
     campusRows.map((campus) => [campus.id, campus.name]),
   )
@@ -116,5 +124,6 @@ export async function fetchProfiles(): Promise<SchoolUser[]> {
       section: assignment.section,
       active: assignment.active,
     })),
+    subjectAssignmentScopes: subjectRows.filter((assignment) => assignment.user_id === profile.id).map((assignment) => ({ campusId: assignment.campus_id, className: assignment.class_name, section: assignment.section, subjectName: assignment.subject_name, active: assignment.active })),
   }))
 }

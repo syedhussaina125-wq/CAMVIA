@@ -210,9 +210,9 @@ export async function permanentlyDeleteTrashItem(
       }
     }
     return callPermanentDeleteRpc(
-      'permanently_delete_trashed_student',
-      { p_student_id: recordId, p_confirmation: confirmation },
-      'Student permanent deletion is unavailable until 040_student_permanent_delete.sql is applied.',
+      'permanently_delete_student_complete',
+      { p_student_id: recordId },
+      'Student permanent deletion is unavailable until 090_permanent_student_delete_complete.sql is applied.',
     )
   }
 
@@ -251,4 +251,34 @@ export async function purgeTestHandoverStudent(
     },
     'The exceptional test/handover purge is unavailable until 040_student_permanent_delete.sql is applied.',
   )
+}
+
+export async function permanentlyDeleteStudentsBulk(
+  studentIds: string[],
+  confirmation: string,
+): Promise<PermanentTrashDeleteResult> {
+  if (confirmation !== 'DELETE') {
+    return {
+      success: false,
+      message: 'Type DELETE to permanently delete the selected students.',
+    }
+  }
+  if (!studentIds.length) {
+    return {
+      success: false,
+      message: 'Select at least one student to permanently delete.',
+    }
+  }
+  if (!supabase) {
+    return { success: false, message: 'Supabase client is not configured.' }
+  }
+  const { data, error } = await supabase.rpc('permanently_delete_students_bulk' as never, { p_student_ids: studentIds } as never)
+  if (error) {
+    return { success: false, message: error.message || 'Bulk student permanent deletion failed.' }
+  }
+  const payload = data as { success?: boolean; message?: string } | null
+  if (!payload?.success) {
+    return { success: false, message: payload?.message || 'Bulk student permanent deletion failed.' }
+  }
+  return { success: true }
 }

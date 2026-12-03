@@ -1,5 +1,6 @@
 export type RoleName = 'ADMIN' | 'PRINCIPAL' | 'FINANCE' | 'TEACHER'
 export type ProfileStatus = 'ACTIVE' | 'INACTIVE'
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
   public: {
@@ -491,6 +492,26 @@ export type Database = {
       }
     }
     Functions: {
+      student_account_status: {
+        Args: { target_student_id: string }
+        Returns: boolean | null
+      }
+      get_my_student_account: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      update_my_student_account: {
+        Args: { target_preferred_name: string; target_phone: string }
+        Returns: undefined
+      }
+      get_dashboard_student_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_dashboard_attendance_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       can_access_attendance_scope: {
         Args: {
           target_organization_id: string

@@ -256,7 +256,7 @@ export async function approveAdmissionApplication(
   campusId: string,
   rollNumber: string,
   section: string,
-): Promise<void> {
+): Promise<string> {
   const payload = {
     p_application_id: applicationId,
     p_campus_id: campusId,
@@ -267,8 +267,10 @@ export async function approveAdmissionApplication(
     console.debug('[CAMVIA Admissions] Approval RPC payload:', payload)
   }
 
-  await runMutation('approve_admission_application', applicationId, () =>
+  const createdId = await runMutation('approve_admission_application', applicationId, () =>
     requireSupabase().rpc('approve_admission_application', payload))
+  if (typeof createdId !== 'string') throw new Error('Admission was approved, but the new student ID was not returned.')
+  return createdId
 }
 
 export async function rejectAdmissionApplication(applicationId: string, reason: string): Promise<void> {

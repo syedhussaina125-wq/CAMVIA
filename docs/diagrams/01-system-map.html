@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How CAMVIA is organized · CAMVIA</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>*{box-sizing:border-box}body{margin:0;background:#f6fbff;color:#1e2a78;font-family:Montserrat,Arial,sans-serif;padding:40px 24px}main{max-width:1024px;margin:auto}.eyebrow{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#53698f;margin:0 0 12px}h1{font-size:30px;line-height:1.2;letter-spacing:-.03em;margin:0 0 12px}.intro{font-size:14px;line-height:1.55;color:#53698f;margin:0 0 24px;max-width:750px}.diagram-container{width:100%;overflow-x:auto;border:1px solid #c9d9f2;background:#fff;border-radius:8px}svg{display:block;width:100%;min-width:960px}svg text{font-family:Montserrat,Arial,sans-serif}.note{font-size:13px;color:#53698f;line-height:1.6;border-top:1px solid #c9d9f2;padding-top:16px;margin:20px 0 0}@media print{body{padding:0}.diagram-container{overflow:visible}svg{min-width:0}}</style></head>
+<body><main><p class="eyebrow">Architecture · CAMVIA school management</p><h1>How CAMVIA is organized</h1><p class="intro">Role-specific workspaces connect school operations and family portals to one school-scoped data service.</p>
+<div class="diagram-container"><svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="01-system-map-title 01-system-map-desc">
+<title id="01-system-map-title">How CAMVIA is organized</title><desc id="01-system-map-desc">Role-specific workspaces connect school operations and family portals to one school-scoped data service.</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0,8 3,0 6" fill="#53698f"/></marker></defs>
+<rect width="960" height="600" fill="#f6fbff"/>
+<path d="M 260,174 H 296 Q 304,174 304,182 V 264 Q 304,272 312,272 H 348" fill="none" stroke="#53698f" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="260" y1="310" x2="348" y2="310" stroke="#53698f" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M 260,446 H 296 Q 304,446 304,438 V 356 Q 304,348 312,348 H 348" fill="none" stroke="#53698f" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="608" y1="310" x2="688" y2="310" stroke="#53698f" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="40" y="120" width="220" height="108" rx="8" fill="#ffffff" stroke="#c9d9f2" stroke-width="1"/>
+<text x="58" y="156" fill="#1e2a78" font-size="15" font-weight="700">Owner and principal</text>
+<text x="58" y="182" fill="#53698f" font-size="11">Setup, oversight, approvals</text>
+<rect x="40" y="256" width="220" height="108" rx="8" fill="#ffffff" stroke="#c9d9f2" stroke-width="1"/>
+<text x="58" y="292" fill="#1e2a78" font-size="15" font-weight="700">Finance and teachers</text>
+<text x="58" y="318" fill="#53698f" font-size="11">Fees, classes, attendance</text>
+<rect x="40" y="392" width="220" height="108" rx="8" fill="#ffffff" stroke="#c9d9f2" stroke-width="1"/>
+<text x="58" y="428" fill="#1e2a78" font-size="15" font-weight="700">Students and parents</text>
+<text x="58" y="454" fill="#53698f" font-size="11">ID, homework, reports</text>
+<rect x="348" y="256" width="260" height="108" rx="8" fill="#eaf2ff" stroke="#245fe0" stroke-width="2"/>
+<text x="366" y="292" fill="#1e2a78" font-size="15" font-weight="700">CAMVIA workspaces</text>
+<text x="366" y="318" fill="#53698f" font-size="11">Role-scoped screens</text>
+<text x="366" y="336" fill="#53698f" font-size="11">and business rules</text>
+<rect x="688" y="256" width="232" height="108" rx="8" fill="#ffffff" stroke="#c9d9f2" stroke-width="1"/>
+<text x="706" y="292" fill="#1e2a78" font-size="15" font-weight="700">Supabase</text>
+<text x="706" y="318" fill="#53698f" font-size="11">Auth, school data, storage</text>
+<text x="706" y="336" fill="#53698f" font-size="11">and protected functions</text>
+<text x="348" y="92" fill="#53698f" font-size="11" font-weight="700">ONE SCHOOL · DIFFERENT PERMISSIONS</text>
+</svg></div><p class="note">Parent sign-in currently uses the student ID and the same student account PIN. It is not a separate parent identity.</p></main></body></html>

@@ -70,6 +70,7 @@ type ActionBody = {
   campusId?: unknown
   targetUserId?: unknown
   assignments?: unknown
+  subjectAssignments?: unknown
 }
 
 function normalizeEmail(value: unknown): string | null {
@@ -98,6 +99,22 @@ function parseAssignments(value: unknown): AssignmentScope[] | null {
     assignments.push({ campus_id: campusId, class_name: className, section })
   }
   return assignments
+}
+
+function parseSubjectAssignments(value: unknown): Array<AssignmentScope & { subject_name: string }> | null {
+  if (!Array.isArray(value)) return null
+  const parsed: Array<AssignmentScope & { subject_name: string }> = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object') return null
+    const scope = item as Record<string, unknown>
+    const campusId = cleanText(scope.campus_id, 64)
+    const className = cleanText(scope.class_name, 100)
+    const section = cleanText(scope.section, 40)
+    const subjectName = cleanText(scope.subject_name, 100)
+    if (!campusId || !className || !section || !subjectName) return null
+    parsed.push({ campus_id: campusId, class_name: className, section, subject_name: subjectName })
+  }
+  return parsed
 }
 
 Deno.serve(async (request: Request) => {
@@ -192,6 +209,7 @@ Deno.serve(async (request: Request) => {
   let status = typeof body.status === 'string' ? body.status.trim().toUpperCase() : ''
   let campusId = body.campusId === null || body.campusId === '' ? null : cleanText(body.campusId, 64)
   let assignments = parseAssignments(body.assignments ?? [])
+  let subjectAssignments = parseSubjectAssignments(body.subjectAssignments ?? [])
   if (body.campusId !== undefined && body.campusId !== null && body.campusId !== '' && !campusId) {
     return response(400, { error: 'The selected campus ID is invalid.' })
   }
@@ -214,23 +232,24 @@ Deno.serve(async (request: Request) => {
     status = 'INACTIVE'
     campusId = target.campus_id
     assignments = []
+    subjectAssignments = []
   }
 
-  if (!fullName || !allowedRoles.has(role) || !allowedStatuses.has(status) || assignments === null) {
+  if (!fullName || !allowedRoles.has(role) || !allowedStatuses.has(status) || assignments === null || subjectAssignments === null) {
     return response(400, { error: 'Provide a valid name, role, status, campus, and teacher scope.' })
   }
 
-  if (role !== 'TEACHER' && assignments.length > 0) {
-    return response(400, { error: 'Class assignments can only be set for teacher accounts.' })
+  if (role !== 'TEACHER' && (assignments.length > 0 || subjectAssignments.length > 0)) {
+    return response(400, { error: 'Teaching assignments can only be set for teacher accounts.' })
   }
-
-  if (role === 'TEACHER' && status === 'ACTIVE' && assignments.length === 0) {
-    return response(400, { error: 'Assign at least one class and section before activating a teacher.' })
+  if (role === 'TEACHER' && status === 'ACTIVE' && assignments.length === 0 && subjectAssignments.length === 0) {
+    return response(400, { error: 'Assign a class or subject before activating a teacher.' })
   }
 
   const requestedCampusIds = [...new Set([
     ...(campusId ? [campusId] : []),
     ...assignments.map((assignment) => assignment.campus_id),
+    ...subjectAssignments.map((assignment) => assignment.campus_id),
   ])]
   if (requestedCampusIds.length) {
     const { data: permittedCampuses, error: campusError } = await service
@@ -312,13 +331,14 @@ Deno.serve(async (request: Request) => {
       target_status: status,
       target_campus_id: campusId,
       target_assignment_scopes: assignments,
+      target_subject_scopes: subjectAssignments,
     })
 
     if (provisioningError) {
       const { error: cleanupError } = await service.auth.admin.deleteUser(invitation.user.id)
       if (cleanupError) console.error('Failed to clean up a newly invited user after provisioning failed:', cleanupError.message)
       console.error('Unable to finish invited user provisioning:', provisioningError.message)
-      return response(400, { error: 'The invited user could not be provisioned for this school. The operation was rolled back where possible.' })
+      return response(400, { error: provisioningError.message.includes('one_active_class_teacher_per_section') ? 'This class already has a class teacher. Remove the existing assignment first.' : 'The invited user could not be provisioned for this school. The operation was rolled back where possible.' })
     }
 
     const { error: auditError } = await service.from('user_management_audit').insert({
@@ -336,6 +356,7 @@ Deno.serve(async (request: Request) => {
         target_status: 'INACTIVE',
         target_campus_id: campusId,
         target_assignment_scopes: [],
+        target_subject_scopes: [],
       })
       console.error('Unable to write user creation audit record:', auditError.message)
       return response(500, { error: 'The invitation may have been sent, but this account was deactivated because its audit record could not be stored.' })
@@ -404,6 +425,7 @@ Deno.serve(async (request: Request) => {
     target_status: status,
     target_campus_id: campusId,
     target_assignment_scopes: assignments,
+    target_subject_scopes: subjectAssignments,
   })
 
   if (updateError || !updatedUser) {
@@ -418,7 +440,7 @@ Deno.serve(async (request: Request) => {
       }
     }
     console.error('School user update was denied or failed:', updateError?.message ?? 'No user returned.')
-    return response(400, { error: 'The user could not be updated. Check school scope, teacher assignments, and active administrator protections.' })
+    return response(400, { error: updateError?.message.includes('one_active_class_teacher_per_section') ? 'This class already has a class teacher. Remove the existing assignment first.' : 'The user could not be updated. Check school scope, teacher assignments, and active administrator protections.' })
   }
 
   return response(200, {

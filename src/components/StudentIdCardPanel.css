@@ -1,0 +1,45 @@
+.student-id-panel {
+  display: grid;
+  gap: 14px;
+}
+
+.student-id-panel h2,
+.student-id-panel p,
+.student-id-sides figure {
+  margin: 0;
+}
+
+.student-id-actions,
+.student-id-sides {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.student-id-actions label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.student-id-actions input {
+  max-width: 100%;
+}
+
+.student-id-sides figure {
+  width: min(180px, 100%);
+}
+
+.student-id-sides img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 54 / 85.6;
+  border: 1px solid #d6e6de;
+  border-radius: 10px;
+}
+
+.student-id-sides figcaption {
+  margin-top: 5px;
+  text-align: center;
+}

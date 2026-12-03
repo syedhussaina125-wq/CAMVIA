@@ -9,6 +9,8 @@ export type TeacherAssignmentScope = {
   section: string
 }
 
+export type SubjectAssignmentScope = TeacherAssignmentScope & { subject_name: string }
+
 export type SchoolUserInput = {
   fullName: string
   email?: string
@@ -16,6 +18,7 @@ export type SchoolUserInput = {
   status: UserStatus
   campusId: string | null
   assignments: TeacherAssignmentScope[]
+  subjectAssignments: SubjectAssignmentScope[]
 }
 
 type UserManagementResponse = {
@@ -115,6 +118,7 @@ function requestValues(input: SchoolUserInput) {
     status: input.status.toUpperCase(),
     campusId: input.campusId,
     assignments: input.assignments,
+    subjectAssignments: input.subjectAssignments,
   }
 }
 

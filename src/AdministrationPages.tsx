@@ -1,4 +1,4 @@
-import { useState, useMemo, type SubmitEvent } from 'react'
+import { useState, useMemo, useEffect, type SubmitEvent } from 'react'
 import { FileSpreadsheet, Plus, Search } from 'lucide-react'
 import type { Role, SchoolUser, SessionUser, UserStatus } from './mockData'
 import type {
@@ -7,6 +7,8 @@ import type {
   SchoolSettingsRecord,
 } from './services/administration'
 import type { SchoolUserInput, TeacherAssignmentScope } from './services/userManagement'
+import { fetchTeachingOptions, type TeachingOptions } from './services/teachingOptions'
+import { TeacherIdCardPanel } from './components/TeacherIdCardPanel'
 
 const roleLabels: Record<Role, string> = {
   admin: 'Admin / School Owner',
@@ -223,6 +225,8 @@ type IntegrationMetadataCardProps = Readonly<{
 }>
 
 function IntegrationMetadataCard({ integrations }: IntegrationMetadataCardProps) {
+  const visibleIntegrations = integrations.filter((item) => item.status !== 'NOT_CONFIGURED')
+  if (!visibleIntegrations.length) return null
   return (
     <div className="panel-card" style={{ marginTop: '24px' }}>
       <div className="panel-header">
@@ -231,37 +235,33 @@ function IntegrationMetadataCard({ integrations }: IntegrationMetadataCardProps)
           <p className="student-muted" style={{ margin: '4px 0 0' }}>Configuration metadata for delivery channels (Email, SMS, WhatsApp).</p>
         </div>
       </div>
-      {integrations.length ? (
-        <div className="table-card">
-          <table>
-            <thead>
-              <tr>
-                <th>Provider</th>
-                <th>Status</th>
-                <th>Non-secret identifier</th>
-              </tr>
-            </thead>
-            <tbody>
-              {integrations.map((item) => {
-                const isConfigured = item.status === 'CONFIGURED'
-                return (
-                  <tr key={item.id}>
-                    <td><strong>{item.provider_key}</strong></td>
-                    <td>
-                      <span className={`status-pill ${isConfigured ? 'success' : 'muted'}`}>
-                        {item.status === 'NOT_CONFIGURED' ? 'Not configured' : item.status.replaceAll('_', ' ')}
-                      </span>
-                    </td>
-                    <td><code>{item.external_identifier ?? '—'}</code></td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="student-muted">No integration metadata is configured.</p>
-      )}
+      <div className="table-card">
+        <table>
+          <thead>
+            <tr>
+              <th>Provider</th>
+              <th>Status</th>
+              <th>Non-secret identifier</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visibleIntegrations.map((item) => {
+              const isConfigured = item.status === 'CONFIGURED'
+              return (
+                <tr key={item.id}>
+                  <td><strong>{item.provider_key}</strong></td>
+                  <td>
+                    <span className={`status-pill ${isConfigured ? 'success' : 'muted'}`}>
+                      {item.status.replaceAll('_', ' ')}
+                    </span>
+                  </td>
+                  <td><code>{item.external_identifier ?? '—'}</code></td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
@@ -372,7 +372,7 @@ export function ProfilesDirectoryPage({
   onUpdateUser,
   onDeactivateUser,
 }: Readonly<{
-  user: SessionUser
+  user?: SessionUser | null
   profiles: SchoolUser[]
   campuses: CampusSettingsRecord[]
   loading: boolean
@@ -382,7 +382,7 @@ export function ProfilesDirectoryPage({
   onUpdateUser: (targetUserId: string, input: SchoolUserInput) => Promise<void>
   onDeactivateUser: (targetUserId: string) => Promise<void>
 }>) {
-  const canManageUsers = user.role === 'admin'
+  const canManageUsers = user?.role === 'admin'
   return (
     <section className="users-page">
       <div className="panel-header flex-header">
@@ -396,7 +396,7 @@ export function ProfilesDirectoryPage({
       {!loading && !error && profiles.length === 0 && !canManageUsers ? <div className="empty-state-card">No profiles are visible in your authorized scope.</div> : null}
       {!loading && !error ? (
         <UserManagementTable
-          currentUserId={user.authUserId}
+          currentUserId={user?.authUserId}
           profiles={profiles}
           campuses={campuses}
           canManage={canManageUsers}
@@ -409,6 +409,34 @@ export function ProfilesDirectoryPage({
   )
 }
 
+export function TeachersDirectoryPage({ user, profiles, campuses, loading, error, onRetry, onInviteUser, onUpdateUser, onDeactivateUser }: Readonly<{
+  user: SessionUser
+  profiles: SchoolUser[]
+  campuses: CampusSettingsRecord[]
+  loading: boolean
+  error: string
+  onRetry: () => void
+  onInviteUser: (input: SchoolUserInput) => Promise<void>
+  onUpdateUser: (targetUserId: string, input: SchoolUserInput) => Promise<void>
+  onDeactivateUser: (targetUserId: string) => Promise<void>
+}>) {
+  const teachers = profiles.filter((profile) => profile.role === 'teacher')
+  const active = teachers.filter((profile) => profile.status === 'Active')
+  const classTeachers = active.filter((profile) => profile.assignmentScopes?.some((scope) => scope.active))
+  const subjectTeachers = active.filter((profile) => profile.subjectAssignmentScopes?.some((scope) => scope.active))
+  return <section className="users-page">
+    <div className="panel-header flex-header"><div><h1>Teachers</h1><p className="student-muted">Manage teacher accounts, class teacher assignments, and subjects taught across classes.</p></div></div>
+    {!loading && !error ? <div className="dashboard-grid">
+      <div className="panel-card"><h3>Active teachers</h3><strong>{active.length}</strong></div>
+      <div className="panel-card"><h3>Class teachers</h3><strong>{classTeachers.length}</strong></div>
+      <div className="panel-card"><h3>Subject teachers</h3><strong>{subjectTeachers.length}</strong></div>
+    </div> : null}
+    {loading ? <output className="empty-state-card">Loading teachers…</output> : null}
+    {!loading && error ? <div className="empty-state-card error-card" role="alert"><p>{error}</p><button type="button" className="primary-button small-button" onClick={onRetry}>Try again</button></div> : null}
+    {!loading && !error ? <UserManagementTable currentUserId={user.authUserId} profiles={teachers} campuses={campuses} canManage={user.role === 'admin'} teacherOnly onInviteUser={onInviteUser} onUpdateUser={onUpdateUser} onDeactivateUser={onDeactivateUser} /> : null}
+  </section>
+}
+
 type UserEditorState = {
   fullName: string
   email: string
@@ -416,10 +444,12 @@ type UserEditorState = {
   status: UserStatus
   campusId: string
   assignments: TeacherAssignmentScope[]
+  subjectAssignments: Array<TeacherAssignmentScope & { subject_name: string }>
 }
 
 type TeacherScopeEditorProps = Readonly<{
   campuses: CampusSettingsRecord[]
+  options: TeachingOptions
   assignments: TeacherAssignmentScope[]
   disabled: boolean
   isReactivating: boolean
@@ -427,8 +457,30 @@ type TeacherScopeEditorProps = Readonly<{
   onRemove: (index: number) => void
 }>
 
+function AssignmentLocationFields({ campuses, options, draft, onCampus, onClass, onSection, disabled, prefix }: Readonly<{
+  campuses: CampusSettingsRecord[]
+  options: TeachingOptions
+  draft: { campusId: string; className: string; section: string }
+  onCampus: (value: string) => void
+  onClass: (value: string) => void
+  onSection: (value: string) => void
+  disabled: boolean
+  prefix: string
+}>) {
+  const classes = [...new Set(options.sections.filter((item) => item.campusId === draft.campusId).map((item) => item.className))]
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  const sections = [...new Set(options.sections.filter((item) => item.campusId === draft.campusId && item.className === draft.className).map((item) => item.section))]
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  return <>
+    <label>Campus<select aria-label={`${prefix} campus`} disabled={disabled || campuses.length === 0} value={draft.campusId} onChange={(event) => onCampus(event.target.value)}><option value="">Select campus</option>{campuses.map((campus) => <option key={campus.id} value={campus.id}>{campus.name}</option>)}</select></label>
+    <label>Class<select aria-label={`${prefix} class`} disabled={disabled || !draft.campusId || classes.length === 0} value={draft.className} onChange={(event) => onClass(event.target.value)}><option value="">Select class</option>{classes.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+    <label>Section<select aria-label={`${prefix} section`} disabled={disabled || !draft.className || sections.length === 0} value={draft.section} onChange={(event) => onSection(event.target.value)}><option value="">Select section</option>{sections.map((section) => <option key={section} value={section}>{section}</option>)}</select></label>
+  </>
+}
+
 function TeacherScopeEditor({
   campuses,
+  options,
   assignments,
   disabled,
   isReactivating,
@@ -454,21 +506,17 @@ function TeacherScopeEditor({
 
   return (
     <div className="teacher-scope-editor">
-      <h3>Teacher class assignments</h3>
-      <p>{isReactivating ? 'Previously inactive assignments are not restored automatically. Add the current campus, class, and section scopes this teacher should receive.' : 'Active teachers must have at least one campus, class, and section assigned.'}</p>
+      <h3>Class teacher assignments</h3>
+      <p>{isReactivating ? 'Previously inactive assignments are not restored automatically. Add current class teacher assignments.' : 'Assign only classes where this teacher manages attendance and class communication. Each class can have one class teacher.'}</p>
       {assignments.map((scope, index) => (
         <div className="teacher-scope-row" key={`${scope.campus_id}-${scope.class_name}-${scope.section}-${index}`}>
-          <span>{campuses.find((campus) => campus.id === scope.campus_id)?.name ?? 'Campus'} · {scope.class_name} · {scope.section}</span>
-          <button type="button" className="user-deactivate-button" disabled={disabled} onClick={() => onRemove(index)}>Remove</button>
+          <span><strong>{scope.class_name}-{scope.section}</strong><small>{campuses.find((campus) => campus.id === scope.campus_id)?.name ?? 'Campus'} · Attendance owner</small></span>
+          <button type="button" className="secondary-button compact-button" disabled={disabled} onClick={() => onRemove(index)}>Remove</button>
         </div>
       ))}
       <div className="teacher-scope-inputs">
-        <select aria-label="Assignment campus" disabled={disabled || campuses.length === 0} value={draft.campusId} onChange={(event) => setDraft((current) => ({ ...current, campusId: event.target.value }))}>
-          <option value="">Select campus</option>{campuses.map((campus) => <option key={campus.id} value={campus.id}>{campus.name}</option>)}
-        </select>
-        <input aria-label="Assignment class" placeholder="Class" maxLength={100} disabled={disabled} value={draft.className} onChange={(event) => setDraft((current) => ({ ...current, className: event.target.value }))} />
-        <input aria-label="Assignment section" placeholder="Section" maxLength={40} disabled={disabled} value={draft.section} onChange={(event) => setDraft((current) => ({ ...current, section: event.target.value }))} />
-        <button type="button" className="secondary-button compact-button" disabled={disabled} onClick={handleAdd}>Add scope</button>
+        <AssignmentLocationFields campuses={campuses} options={options} draft={draft} disabled={disabled} prefix="Class teacher" onCampus={(campusId) => setDraft({ campusId, className: '', section: '' })} onClass={(className) => setDraft((current) => ({ ...current, className, section: '' }))} onSection={(section) => setDraft((current) => ({ ...current, section }))} />
+        <button type="button" className="secondary-button compact-button" disabled={disabled || !draft.section} onClick={handleAdd}>Add class</button>
       </div>
       {error ? <p className="communication-feedback error" role="alert">{error}</p> : null}
     </div>
@@ -476,16 +524,57 @@ function TeacherScopeEditor({
 }
 
 type UserEditModalProps = Readonly<{
+  teacherOnly?: boolean
   creating: boolean
   reactivating: boolean
   editing: SchoolUser | null
-  currentUserId: string
+  currentUserId?: string
   campuses: CampusSettingsRecord[]
   onClose: () => void
   onSave: (input: SchoolUserInput, targetAuthUserId?: string) => Promise<void>
 }>
 
+function SubjectScopeEditor({ campuses, options, assignments, disabled, onAdd, onRemove }: Readonly<{
+  campuses: CampusSettingsRecord[]
+  options: TeachingOptions
+  assignments: Array<TeacherAssignmentScope & { subject_name: string }>
+  disabled: boolean
+  onAdd: (scope: TeacherAssignmentScope & { subject_name: string }) => void
+  onRemove: (index: number) => void
+}>) {
+  const [draft, setDraft] = useState({ campusId: campuses[0]?.id ?? '', className: '', section: '', subjectName: '' })
+  const [error, setError] = useState('')
+  const add = () => {
+    const className = draft.className.trim()
+    const section = draft.section.trim()
+    const subjectName = draft.subjectName.trim()
+    if (!draft.campusId || !className || !section || !subjectName) {
+      setError('Enter a campus, class, section, and subject.')
+      return
+    }
+    if (assignments.some((scope) => scope.campus_id === draft.campusId && scope.class_name.toLowerCase() === className.toLowerCase() && scope.section.toLowerCase() === section.toLowerCase() && scope.subject_name.toLowerCase() === subjectName.toLowerCase())) {
+      setError('This subject assignment is already listed.')
+      return
+    }
+    onAdd({ campus_id: draft.campusId, class_name: className, section, subject_name: subjectName })
+    setDraft((current) => ({ ...current, subjectName: '' }))
+    setError('')
+  }
+  return <div className="teacher-scope-editor">
+    <h3>Subject teaching assignments</h3>
+    <p>A subject teacher can teach multiple classes. These assignments do not grant class attendance access.</p>
+    {assignments.map((scope, index) => <div className="teacher-scope-row" key={`${scope.campus_id}-${scope.class_name}-${scope.section}-${scope.subject_name}-${index}`}><span><strong>{scope.subject_name}</strong><small>{campuses.find((campus) => campus.id === scope.campus_id)?.name ?? 'Campus'} · {scope.class_name}-{scope.section}</small></span><button type="button" className="secondary-button compact-button" disabled={disabled} onClick={() => onRemove(index)}>Remove</button></div>)}
+    <div className="teacher-scope-inputs">
+      <AssignmentLocationFields campuses={campuses} options={options} draft={draft} disabled={disabled} prefix="Subject" onCampus={(campusId) => setDraft((current) => ({ ...current, campusId, className: '', section: '' }))} onClass={(className) => setDraft((current) => ({ ...current, className, section: '' }))} onSection={(section) => setDraft((current) => ({ ...current, section }))} />
+      <label>Subject<select aria-label="Subject name" disabled={disabled || !draft.section} value={draft.subjectName} onChange={(event) => setDraft((current) => ({ ...current, subjectName: event.target.value }))}><option value="">Select subject</option>{options.subjects.map((subject) => <option key={subject} value={subject}>{subject}</option>)}</select></label>
+      <button type="button" className="secondary-button compact-button" disabled={disabled || !draft.section || !draft.subjectName} onClick={add}>Add subject</button>
+    </div>
+    {error ? <p className="communication-feedback error" role="alert">{error}</p> : null}
+  </div>
+}
+
 function UserEditModal({
+  teacherOnly = false,
   creating,
   reactivating,
   editing,
@@ -509,6 +598,7 @@ function UserEditModal({
             class_name: scope.className,
             section: scope.section,
           })),
+        subjectAssignments: (editing.subjectAssignmentScopes ?? []).filter((scope) => scope.active).map((scope) => ({ campus_id: scope.campusId, class_name: scope.className, section: scope.section, subject_name: scope.subjectName })),
       }
     }
     return {
@@ -518,10 +608,26 @@ function UserEditModal({
       status: 'Active',
       campusId: campuses[0]?.id ?? '',
       assignments: [],
+      subjectAssignments: [],
     }
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+
+  const schoolId = campuses[0]?.school_id
+  const [teachingOptions, setTeachingOptions] = useState<TeachingOptions>({ sections: [], subjects: [] })
+  const [optionsLoading, setOptionsLoading] = useState(Boolean(schoolId))
+  const [optionsError, setOptionsError] = useState(schoolId ? '' : 'No school campus is available for teacher assignments.')
+  useEffect(() => {
+    if (!schoolId) return
+    let cancelled = false
+    void fetchTeachingOptions(schoolId).then((options) => {
+      if (!cancelled) { setTeachingOptions(options); setOptionsLoading(false); setOptionsError('') }
+    }).catch((loadError: unknown) => {
+      if (!cancelled) { setOptionsLoading(false); setOptionsError(loadError instanceof Error ? loadError.message : 'Could not load classes and subjects.') }
+    })
+    return () => { cancelled = true }
+  }, [schoolId])
 
   const emailIsValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
   const isSelf = !creating && editing?.authUserId === currentUserId
@@ -542,13 +648,16 @@ function UserEditModal({
     )
     const currentKeys = form.assignments.map(assignmentKey)
     if (currentKeys.length !== originalKeys.length) return true
-    return currentKeys.some((key) => !originalKeys.includes(key))
+    if (currentKeys.some((key) => !originalKeys.includes(key))) return true
+    const originalSubjects = (editing.subjectAssignmentScopes ?? []).filter((scope) => scope.active).map((scope) => `${scope.campusId}|${scope.className}|${scope.section}|${scope.subjectName}`)
+    const currentSubjects = form.subjectAssignments.map((scope) => `${scope.campus_id}|${scope.class_name}|${scope.section}|${scope.subject_name}`)
+    return originalSubjects.length !== currentSubjects.length || currentSubjects.some((key) => !originalSubjects.includes(key))
   }, [creating, editing, form])
 
   const saveDisabled = saving
     || !form.fullName.trim()
     || !emailIsValid
-    || (form.role === 'teacher' && form.status === 'Active' && form.assignments.length === 0)
+    || (form.role === 'teacher' && form.status === 'Active' && form.assignments.length === 0 && form.subjectAssignments.length === 0)
     || (!creating && editing !== null && !hasUserChanges)
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
@@ -565,8 +674,8 @@ function UserEditModal({
       setError('Enter a valid email address.')
       return
     }
-    if (form.role === 'teacher' && form.status === 'Active' && form.assignments.length === 0) {
-      setError('Add at least one campus, class, and section before activating a teacher.')
+    if (form.role === 'teacher' && form.status === 'Active' && form.assignments.length === 0 && form.subjectAssignments.length === 0) {
+      setError('Add a class teacher or subject teaching assignment before activating this teacher.')
       return
     }
     if (!creating && editing && !hasUserChanges) {
@@ -582,6 +691,7 @@ function UserEditModal({
       status: form.status,
       campusId: form.campusId || null,
       assignments: form.role === 'teacher' ? form.assignments : [],
+      subjectAssignments: form.role === 'teacher' ? form.subjectAssignments : [],
     }
 
     try {
@@ -623,8 +733,8 @@ function UserEditModal({
         <form className="user-editor-form" onSubmit={(event) => void handleSubmit(event)}>
           <label>Full name<input required maxLength={160} disabled={saving} value={form.fullName} onChange={(event) => setForm((current) => ({ ...current, fullName: event.target.value }))} /></label>
           <label>Email<input required type="email" maxLength={254} disabled={saving} value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} /></label>
-          <label>Role<select disabled={isFieldDisabled} value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value as Role, assignments: event.target.value === 'teacher' ? current.assignments : [] }))}>
-            <option value="admin">Admin</option><option value="principal">Principal</option><option value="finance">Finance</option><option value="teacher">Teacher</option>
+          <label>Role<select disabled={isFieldDisabled || teacherOnly} value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value as Role, assignments: event.target.value === 'teacher' ? current.assignments : [], subjectAssignments: event.target.value === 'teacher' ? current.subjectAssignments : [] }))}>
+            {!teacherOnly ? <><option value="admin">Admin</option><option value="principal">Principal</option><option value="finance">Finance</option></> : null}<option value="teacher">Teacher</option>
           </select></label>
           <label>Status<select disabled={isFieldDisabled} value={form.status} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value as UserStatus }))}>
             <option value="Active">Active</option><option value="Inactive">Inactive</option>
@@ -633,14 +743,16 @@ function UserEditModal({
             <option value="">No campus assigned</option>{campuses.map((campus) => <option key={campus.id} value={campus.id}>{campus.name}</option>)}
           </select></label>
           {form.role === 'teacher' ? (
-            <TeacherScopeEditor
+            <>{optionsLoading ? <p className="student-muted">Loading classes and sections…</p> : null}{optionsError ? <p className="communication-feedback error" role="alert">{optionsError}</p> : null}{!optionsLoading && !optionsError && !teachingOptions.sections.length ? <p className="student-muted">No classes found. Add a class section in School Setup before assigning teachers.</p> : null}<TeacherScopeEditor
               campuses={campuses}
+              options={teachingOptions}
               assignments={form.assignments}
-              disabled={isFieldDisabled}
+              disabled={isFieldDisabled || optionsLoading || Boolean(optionsError)}
               isReactivating={reactivating}
               onAdd={handleAddAssignment}
               onRemove={handleRemoveAssignment}
             />
+            <SubjectScopeEditor campuses={campuses} options={teachingOptions} assignments={form.subjectAssignments} disabled={isFieldDisabled || optionsLoading || Boolean(optionsError)} onAdd={(scope) => setForm((current) => ({ ...current, subjectAssignments: [...current.subjectAssignments, scope] }))} onRemove={(index) => setForm((current) => ({ ...current, subjectAssignments: current.subjectAssignments.filter((_, rowIndex) => rowIndex !== index) }))} /></>
           ) : null}
           {error ? <p className="communication-feedback error" role="alert">{error}</p> : null}
           {creating ? <p className="user-invite-note">The account is created through Supabase Auth and an invitation email is sent. The user sets their own password.</p> : null}
@@ -655,6 +767,7 @@ function UserEditModal({
 }
 
 function UserManagementTable({
+  teacherOnly = false,
   currentUserId,
   profiles,
   campuses,
@@ -663,7 +776,8 @@ function UserManagementTable({
   onUpdateUser,
   onDeactivateUser,
 }: Readonly<{
-  currentUserId: string
+  teacherOnly?: boolean
+  currentUserId?: string
   profiles: SchoolUser[]
   campuses: CampusSettingsRecord[]
   canManage: boolean
@@ -677,6 +791,7 @@ function UserManagementTable({
   const [editing, setEditing] = useState<SchoolUser | null>(null)
   const [creating, setCreating] = useState(false)
   const [reactivating, setReactivating] = useState(false)
+  const [cardUser, setCardUser] = useState<SchoolUser | null>(null)
   const [saving, setSaving] = useState(false)
   const [tableError, setTableError] = useState('')
 
@@ -760,27 +875,27 @@ function UserManagementTable({
           <Search size={16} />
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name or email…" aria-label="Search users" />
         </label>
-        <select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)} aria-label="Filter users by role">
+        {!teacherOnly ? <select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)} aria-label="Filter users by role">
           <option value="">All roles</option>
           <option value="admin">Admin</option>
           <option value="principal">Principal</option>
           <option value="finance">Finance</option>
           <option value="teacher">Teacher</option>
-        </select>
+        </select> : null}
         <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter users by status">
           <option value="">All statuses</option>
           <option value="Active">Active</option>
           <option value="Inactive">Inactive</option>
         </select>
-        <span className="user-count">{filteredProfiles.length} of {profiles.length} users</span>
+        <span className="user-count">{filteredProfiles.length} of {profiles.length} {teacherOnly ? 'teachers' : 'users'}</span>
         <button type="button" className="primary-button add-user-button" onClick={openAdd}>
-          <Plus size={16} /> Add User
+          <Plus size={16} /> {teacherOnly ? 'Add Teacher' : 'Add User'}
         </button>
       </div>
       {filteredProfiles.length ? (
         <div className="table-card user-directory-table">
           <table>
-            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Campus</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Campus</th>{teacherOnly ? <><th>Class teacher</th><th>Subjects</th></> : null}<th>Actions</th></tr></thead>
             <tbody>{filteredProfiles.map((profile) => {
               const isSelf = profile.authUserId === currentUserId
               return (
@@ -790,7 +905,16 @@ function UserManagementTable({
                   <td>{roleLabels[profile.role]}</td>
                   <td><span className={`status-pill ${profile.status === 'Active' ? 'success' : 'muted'}`}>{profile.status}</span></td>
                   <td>{profile.campus}</td>
+                  {teacherOnly ? (() => {
+                    const classScopes = profile.assignmentScopes?.filter((scope) => scope.active).map((scope) => `${scope.className}-${scope.section}`) ?? []
+                    const subjectScopes = profile.subjectAssignmentScopes?.filter((scope) => scope.active).map((scope) => `${scope.subjectName} (${scope.className}-${scope.section})`) ?? []
+                    return <>
+                      <td>{classScopes.length > 1 ? <details><summary>{classScopes.length} classes</summary><ul style={{ margin: '0.35rem 0 0', paddingLeft: '1.1rem' }}>{classScopes.map((item) => <li key={item}>{item}</li>)}</ul></details> : (classScopes[0] || '—')}</td>
+                      <td>{subjectScopes.length > 1 ? <details><summary>{subjectScopes.length} subjects</summary><ul style={{ margin: '0.35rem 0 0', paddingLeft: '1.1rem' }}>{subjectScopes.map((item) => <li key={item}>{item}</li>)}</ul></details> : (subjectScopes[0] || '—')}</td>
+                    </>
+                  })() : null}
                   <td><div className="user-row-actions">
+                    {teacherOnly && profile.authUserId ? <button type="button" className="secondary-button compact-button" onClick={() => setCardUser(profile)}>ID card</button> : null}
                     <button type="button" className="secondary-button compact-button" disabled={!profile.authUserId || saving} onClick={() => openEdit(profile)}>Edit</button>
                     {profile.status === 'Inactive' ? (
                       <button type="button" className="primary-button compact-button" disabled={saving || !profile.authUserId} onClick={() => openReactivate(profile)}>Reactivate</button>
@@ -808,6 +932,7 @@ function UserManagementTable({
       {tableError ? <p className="communication-feedback error" role="alert">{tableError}</p> : null}
       {creating || editing ? (
         <UserEditModal
+          teacherOnly={teacherOnly}
           creating={creating}
           reactivating={reactivating}
           editing={editing}
@@ -817,6 +942,7 @@ function UserManagementTable({
           onSave={handleSaveModal}
         />
       ) : null}
+      {cardUser?.authUserId ? <div className="user-modal-backdrop" role="presentation"><section className="user-modal" role="dialog" aria-modal="true" aria-label={`ID card for ${cardUser.name}`}><div className="user-modal-heading"><h2>{cardUser.name}</h2><button type="button" className="icon-button" aria-label="Close ID card" onClick={() => setCardUser(null)}>×</button></div><TeacherIdCardPanel userId={cardUser.authUserId} canReplace /></section></div> : null}
     </div>
   )
 }

@@ -127,11 +127,11 @@ export function WhatsAppComposer({
                   rel="noopener noreferrer"
                   onClick={() => setPrepared(true)}
                 >
-                  <MessageCircle size={16} /> Open WhatsApp
+                  <MessageCircle size={16} /> Open in WhatsApp
                 </a>
               ) : (
                 <button type="button" className="primary-button" disabled>
-                  <MessageCircle size={16} /> Open WhatsApp
+                  <MessageCircle size={16} /> Open in WhatsApp
                 </button>
               )}
             </footer>

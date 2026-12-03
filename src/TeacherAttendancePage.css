@@ -1,0 +1,14 @@
+.teacher-attendance-page{display:grid;gap:var(--ui-space-5)}
+.teacher-attendance-page .panel-card{padding:var(--ui-space-6)}
+.teacher-attendance-scanner h2{margin:0 0 6px}.teacher-attendance-scanner p{color:#61739b}
+.teacher-attendance-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.teacher-attendance-controls input{flex:1 1 260px}
+.teacher-attendance-page input,.teacher-attendance-page select{border:1px solid #cbdbf4;border-radius:10px;padding:10px 12px;background:#f9fbff;color:#18285d;font:inherit}
+.teacher-attendance-scanner video{display:block;margin-top:14px;border-radius:12px;max-width:100%}
+.teacher-attendance-list{display:grid;gap:8px}
+.teacher-attendance-row{display:grid;grid-template-columns:minmax(130px,1.1fr) minmax(110px,.7fr) 120px minmax(150px,1fr) auto;gap:9px;align-items:center;padding:12px;border:1px solid #e2eaf8;border-radius:12px}
+.teacher-attendance-row>div{display:grid;gap:2px}.teacher-attendance-row small{color:#64779e}.teacher-attendance-row>span{text-transform:capitalize}
+.teacher-attendance-row input,.teacher-attendance-row select{min-width:0;width:100%;box-sizing:border-box}
+@media(max-width:900px){.teacher-attendance-row{grid-template-columns:repeat(2,minmax(0,1fr))}.teacher-attendance-row button{justify-self:start}}
+@media(max-width:550px){.teacher-attendance-row{grid-template-columns:1fr}}
+@media(max-width:640px){.teacher-attendance-page .panel-card{padding:var(--ui-space-4)}}

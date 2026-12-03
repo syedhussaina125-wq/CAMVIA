@@ -27,6 +27,7 @@ import type { Student } from './studentData'
 import { RecordActionMenu, type ActionItem } from './components/RecordActionControls'
 import { WhatsAppComposer } from './components/WhatsAppComposer'
 import { AttendanceCorrectionModal, type AttendanceCorrectionRecord } from './components/AttendanceCorrectionModal'
+import { AttendanceQrPanel } from './components/AttendanceQrPanel'
 import { AttendanceNavigationGuardContext } from './components/AttendanceNavigationGuard'
 import { correctAttendanceSession, AttendanceServiceError, getAttendanceErrorMessage } from './services/attendance'
 import { trashAttendanceSession } from './services/trash'
@@ -673,6 +674,7 @@ export function TakeAttendancePage(props: Readonly<TakeAttendancePageProps>) {
   const attendanceClass = useMemo(() => canAccessAttendanceClass(students, classId), [students, classId])
   const hasClassAccess = hasTeacherClassAccess(attendanceClass, user)
   const [date, setDate] = useState(() => resolveInitialAttendanceDate(requestedDate, today))
+  const [openQrDraft, setOpenQrDraft] = useState<string | null>(null)
   const [showCorrectionModal, setShowCorrectionModal] = useState(false)
   const [draft, setDraft] = useState<{
     key: string
@@ -689,6 +691,8 @@ export function TakeAttendancePage(props: Readonly<TakeAttendancePageProps>) {
   const existingSession = attendanceClass ? getSessionForClass(attendance, date, attendanceClass) : undefined
   const existingRecords = existingSession ? getSessionRecords(attendance, existingSession.id) : []
   const draftKey = getAttendanceDraftKey(attendanceClass, date)
+  const qrDraftKey = JSON.stringify([user.id, user.role, user.organizationId, attendanceClass?.schoolId, draftKey, requestedDate, existingSession?.status === 'COMPLETED'])
+  const showQrPanel = openQrDraft === qrDraftKey
   const recordsByStudentId = new Map(existingRecords.map((record) => [record.studentId, record]))
   const canCorrectAttendance = Boolean(existingSession?.status === 'COMPLETED' && hasClassAccess && user.role !== 'finance')
   const defaultStatuses = Object.fromEntries(attendanceClass?.students.map((student) => [
@@ -718,6 +722,7 @@ export function TakeAttendancePage(props: Readonly<TakeAttendancePageProps>) {
 
   const shouldBlockNavigation = useCallback((destination: string, onDiscard?: () => void) => {
     if (dirtyStudentIds.length === 0) return false
+    setOpenQrDraft(null)
     setPendingDiscard({ kind: 'navigate', to: destination, onDiscard })
     return true
   }, [dirtyStudentIds.length])
@@ -759,6 +764,7 @@ export function TakeAttendancePage(props: Readonly<TakeAttendancePageProps>) {
   }
   const requestDateChange = (nextDate: string) => {
     if (!nextDate || nextDate === date) return
+    setOpenQrDraft(null)
     if (dirtyStudentIds.length > 0) {
       setPendingDiscard({ kind: 'date', date: nextDate })
       return
@@ -812,6 +818,7 @@ export function TakeAttendancePage(props: Readonly<TakeAttendancePageProps>) {
     }
     if (saveInFlight.current) return
     saveInFlight.current = true
+    setOpenQrDraft(null)
     setSaving(true)
     setSaveError('')
     setSaveSuccess('')
@@ -860,6 +867,36 @@ export function TakeAttendancePage(props: Readonly<TakeAttendancePageProps>) {
             <ClipboardCheck size={16} /> Mark All Present
           </button>
         </div>
+
+        {user.organizationId && (user.role === 'admin' || user.role === 'teacher') && (
+          <button type="button" className="secondary-button" disabled={saving} aria-expanded={showQrPanel}
+            onClick={() => setOpenQrDraft(showQrPanel ? null : qrDraftKey)}>
+            {showQrPanel ? 'Close QR attendance' : 'QR attendance'}
+          </button>
+        )}
+        {showQrPanel && user.organizationId && !saving && (
+          <AttendanceQrPanel key={qrDraftKey} scope={attendanceClass} organizationId={user.organizationId} date={date}
+            canIssue canScan={existingSession?.status !== 'COMPLETED'}
+            onScan={(studentId) => {
+              const student = attendanceClass.students.find((item) => item.id === studentId)
+              if (!student || saveInFlight.current || existingSession?.status === 'COMPLETED') return 'This attendance draft cannot accept the scan.'
+              const status = statuses[studentId]
+              if (status === 'PRESENT') return 'Duplicate scan. This student is already marked Present.'
+              if (status === 'ABSENT' || status === 'LATE') return 'This student already has a mark. Review it manually.'
+              setSaveSuccess('')
+              setSaveError('')
+              setDraft((current) => {
+                const currentStatuses = current.key === draftKey ? current.statuses : {}
+                if ((currentStatuses[studentId] ?? defaultStatuses[studentId]) !== 'UNMARKED') return current
+                return {
+                  key: draftKey,
+                  statuses: { ...currentStatuses, [studentId]: 'PRESENT' },
+                  notes: current.key === draftKey ? current.notes : {},
+                }
+              })
+              return `${student.firstName} ${student.lastName} marked Present in the draft.`
+            }} />
+        )}
 
         <div className="attendance-student-list">
           {filteredStudents.map((student) => (

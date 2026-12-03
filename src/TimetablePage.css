@@ -1,0 +1,41 @@
+.timetable-page { display: grid; gap: 1.25rem; }
+.timetable-controls { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: flex-end; gap: 1.5rem; min-height: auto; }
+.timetable-controls label,.timetable-form label,.timetable-progression label { display: grid; gap: .4rem; }
+.timetable-view-controls { display: grid; grid-template-columns: minmax(180px,1fr) repeat(3,minmax(150px,1fr)); gap: .8rem; align-items: end; }
+.timetable-view-controls h2,.timetable-view-controls p { margin: 0; }
+.timetable-view-controls label { display: grid; gap: .4rem; }
+.timetable-view-controls input,.timetable-view-controls select { width: 100%; min-width: 0; }
+.timetable-form { display: grid; grid-template-columns: repeat(auto-fit,minmax(170px,1fr)); gap: 1rem; }
+.timetable-form h2,.timetable-form .timetable-actions { grid-column: 1/-1; }
+.timetable-week { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; align-items: start; }
+@media(max-width:1100px) { .timetable-week { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media(max-width:700px) { .timetable-week { grid-template-columns: 1fr; } }
+.timetable-day { display: flex; flex-direction: column; gap: 0; }
+.timetable-day-header { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; padding-bottom: .75rem; border-bottom: 1px solid #dbe4f1; margin-bottom: .25rem; }
+.timetable-day-header h2 { margin: 0; font-size: 1.05rem; }
+.timetable-day-count { font-size: .82rem; color: #5b6b86; font-weight: 500; }
+.timetable-day-list { display: flex; flex-direction: column; }
+.timetable-slot { display: flex; flex-direction: column; gap: .45rem; border-bottom: 1px solid #e6edf7; padding: .85rem 0; }
+.timetable-slot:last-child { border-bottom: none; padding-bottom: .25rem; }
+.timetable-slot-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.timetable-slot-time { font-size: .82rem; font-weight: 600; color: #3b4b68; font-variant-numeric: tabular-nums; }
+.timetable-status { font-size: .75rem; font-weight: 600; padding: .15rem .5rem; border-radius: 999px; }
+.timetable-status.is-published { background: #eaf4ee; color: #1f6f43; }
+.timetable-status.is-draft { background: #f1f4f9; color: #52627a; }
+.timetable-slot-subject { margin: 0; font-size: .98rem; font-weight: 600; color: #162238; }
+.timetable-slot-meta { display: flex; flex-wrap: wrap; gap: .35rem .75rem; font-size: .84rem; color: #52627a; }
+.timetable-actions { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .25rem; }
+.timetable-progression > label:not(.timetable-copy-option) { max-width: 320px; }
+.timetable-progression > button { width: fit-content; }
+.timetable-mappings { display: grid; gap: 0; margin: 1rem 0; border: 1px solid #e6edf7; border-radius: .6rem; overflow: hidden; }
+.timetable-mapping { display: grid; grid-template-columns: minmax(200px, 1fr) auto minmax(210px, 280px); align-items: center; gap: 1rem; padding: .65rem .9rem; border-bottom: 1px solid #e6edf7; }
+.timetable-mapping:last-child { border-bottom: none; }
+.timetable-mapping select { width: 100%; min-width: 0; }
+@media(max-width:640px) { .timetable-mapping { grid-template-columns: 1fr; gap: .45rem; } .timetable-mapping span { display: none; } }
+.timetable-copy-option { display: flex !important; align-items: center; justify-content: flex-start; gap: .6rem; margin: .5rem 0 1rem; }
+.timetable-copy-option input { width: auto; flex-shrink: 0; }
+.timetable-readiness { display: grid; gap: .4rem; }
+.timetable-readiness p { display: flex; justify-content: space-between; gap: .7rem; margin: 0; padding: .6rem; border: 1px solid #dbe7fa; border-radius: .6rem; }
+@media(max-width:800px) { .timetable-readiness p { flex-direction: column; } }
+@media(max-width:900px) { .timetable-view-controls { grid-template-columns: repeat(2,minmax(0,1fr)); } .timetable-view-controls > div { grid-column: 1/-1; } }
+@media(max-width:600px) { .timetable-view-controls { grid-template-columns: 1fr; } .timetable-controls { flex-direction: column; align-items: stretch; } }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { ArrowUpRight, Check, Copy, Download, LoaderCircle, QrCode, X } from 'lucide-react'
 import { useParams } from 'react-router-dom'
+import { supabase } from './lib/supabase'
 import camviaLogo from './assets/camvia-dark-logo.png'
 import {
   approveAdmissionApplication,
@@ -19,8 +20,8 @@ import {
   type SchoolRegistrationLink,
 } from './services/admissions'
 import { normalizeWhatsAppPhone } from './utils/whatsapp'
-import { fetchSchoolStudentsForDuplicateCheck, type StudentCampusOption } from './services/students'
-import { checkStudentDuplicate, type StudentCandidate } from './utils/studentDuplicates'
+import { checkStudentDuplicateCandidate, type StudentCampusOption } from './services/students'
+import type { StudentCandidate } from './utils/studentDuplicates'
 import { formatRpcErrorMessage } from './utils/errorMapping'
 
 const emptyDetails: PublicRegistrationDetails = {
@@ -1081,15 +1082,14 @@ export function PendingAdmissionsPanel({
       return
     }
 
-    let existingCandidates: StudentCandidate[]
+    let duplicate: Awaited<ReturnType<typeof checkStudentDuplicateCandidate>>
     try {
-      existingCandidates = await fetchSchoolStudentsForDuplicateCheck()
+      duplicate = await checkStudentDuplicateCandidate(buildStudentCandidate(selected, section, rollNumber))
     } catch (error) {
       setActionError(formatRpcErrorMessage(error))
       return
     }
 
-    const duplicate = checkStudentDuplicate(buildStudentCandidate(selected, section, rollNumber), existingCandidates)
     if (duplicate.isDuplicate && duplicate.message) {
       setActionError(duplicate.message)
       return
@@ -1097,9 +1097,12 @@ export function PendingAdmissionsPanel({
 
     setWorking(true)
     try {
-      await approveAdmissionApplication(selected.id, selectedCampusId, rollNumber.trim(), section.trim())
+      const studentId = await approveAdmissionApplication(selected.id, selectedCampusId, rollNumber.trim(), section.trim())
+      const provision = await supabase?.functions.invoke<{ signInId: string; password?: string }>('create-student-account', { body: { studentId, action: 'ensure' } })
       await refresh()
-      setMessage('Application approved and student created.')
+      setMessage(provision?.data?.password
+        ? `Application approved. Student ID: ${provision.data.signInId}. One-time 6-digit PIN: ${provision.data.password}. Give these credentials to the student now.`
+        : 'Application approved and student created. Open Student Accounts to provision or recover the portal login.')
       onRefreshStudents()
     } catch (error) {
       setActionError(formatRpcErrorMessage(error))

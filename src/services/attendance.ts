@@ -26,6 +26,7 @@ export type AttendanceErrorKind =
 export type AttendanceRequestContext = {
   role?: string
   route?: string
+  dateRange?: { from: string; through: string }
 }
 
 export class AttendanceServiceError extends Error {
@@ -191,10 +192,15 @@ async function loadAttendanceState(context: AttendanceRequestContext): Promise<A
   }
   const sessions: SessionRow[] = []
   for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await db
+    let query = db
       .from('attendance_sessions')
       .select('id, organization_id, school_id, campus_id, class_name, section, attendance_date, created_by, updated_by, status, created_at, updated_at')
+    if (context.dateRange) {
+      query = query.gte('attendance_date', context.dateRange.from).lte('attendance_date', context.dateRange.through)
+    }
+    const { data, error } = await query
       .order('attendance_date', { ascending: false })
+      .order('id')
       .range(offset, offset + pageSize - 1)
     if (error) throwAttendanceQueryError('attendance_sessions.select', error, context)
     const batch = (data ?? []) as SessionRow[]
@@ -219,6 +225,7 @@ async function loadAttendanceState(context: AttendanceRequestContext): Promise<A
         .from('attendance_records')
         .select(selectColumns)
         .in('attendance_session_id', sessionBatch)
+        .order('id')
         .range(offset, offset + pageSize - 1)
       if (result.error && trashColumnAvailable && isMissingTrashColumn(result.error)) {
         trashColumnAvailable = false
@@ -227,6 +234,7 @@ async function loadAttendanceState(context: AttendanceRequestContext): Promise<A
           .from('attendance_records')
           .select('id, attendance_session_id, student_id, status, note, marked_by, created_at, updated_at')
           .in('attendance_session_id', sessionBatch)
+          .order('id')
           .range(offset, offset + pageSize - 1)
       }
       if (result.error) throwAttendanceQueryError('attendance_records.select', result.error, context)
@@ -259,6 +267,71 @@ async function loadAttendanceState(context: AttendanceRequestContext): Promise<A
   }
 }
 
+async function loadAttendanceSessionState(
+  sessionId: string,
+  context: AttendanceRequestContext,
+): Promise<AttendanceState> {
+  let db
+  try {
+    db = requireSupabase()
+  } catch (error) {
+    throwAttendanceQueryError('attendance.client', {
+      message: error instanceof Error ? error.message : 'Supabase is not configured.',
+    }, context)
+  }
+
+  const { data: session, error: sessionError } = await db
+    .from('attendance_sessions')
+    .select('id, organization_id, school_id, campus_id, class_name, section, attendance_date, created_by, updated_by, status, created_at, updated_at')
+    .eq('id', sessionId)
+    .maybeSingle()
+  if (sessionError) throwAttendanceQueryError('attendance_sessions.select', sessionError, context)
+  if (!session) {
+    throw new AttendanceServiceError(
+      'DATA_ERROR',
+      'attendance_sessions.confirm',
+      undefined,
+      'The attendance change succeeded, but its updated session could not be found.',
+    )
+  }
+
+  const records: RecordRow[] = []
+  let trashColumnAvailable = true
+  for (let offset = 0; ; offset += pageSize) {
+    const selectColumns = trashColumnAvailable
+      ? 'id, attendance_session_id, student_id, status, note, marked_by, created_at, updated_at, trashed_at'
+      : 'id, attendance_session_id, student_id, status, note, marked_by, created_at, updated_at'
+    let result = await db
+      .from('attendance_records')
+      .select(selectColumns)
+      .eq('attendance_session_id', sessionId)
+      .range(offset, offset + pageSize - 1)
+    if (result.error && trashColumnAvailable && isMissingTrashColumn(result.error)) {
+      trashColumnAvailable = false
+      logOptionalTrashColumnMissing(context)
+      result = await db
+        .from('attendance_records')
+        .select('id, attendance_session_id, student_id, status, note, marked_by, created_at, updated_at')
+        .eq('attendance_session_id', sessionId)
+        .range(offset, offset + pageSize - 1)
+    }
+    if (result.error) throwAttendanceQueryError('attendance_records.select', result.error, context)
+    const batch = (result.data ?? []) as RecordRow[]
+    records.push(...batch)
+    if (batch.length < pageSize) break
+  }
+
+  const activeRecords = records.filter((record) => !record.trashed_at)
+  return {
+    sessions: [toSession(
+      session as SessionRow,
+      activeRecords.length,
+      records.some((record) => Boolean(record.trashed_at)),
+    )],
+    records: activeRecords.map(toRecord),
+  }
+}
+
 export async function fetchAttendanceState(context: AttendanceRequestContext = {}): Promise<AttendanceState> {
   try {
     return await loadAttendanceState(context)
@@ -283,6 +356,36 @@ export async function fetchAttendanceState(context: AttendanceRequestContext = {
       })
     }
     throw new AttendanceServiceError(kind, 'attendance.load', code, message)
+  }
+}
+
+export async function fetchAttendanceSessionState(
+  sessionId: string,
+  context: AttendanceRequestContext = {},
+): Promise<AttendanceState> {
+  try {
+    return await loadAttendanceSessionState(sessionId, context)
+  } catch (error) {
+    if (error instanceof AttendanceServiceError) throw error
+    const value = typeof error === 'object' && error !== null
+      ? error as { code?: unknown; message?: unknown; status?: unknown }
+      : null
+    const code = typeof value?.code === 'string' ? value.code : undefined
+    const message = typeof value?.message === 'string'
+      ? value.message
+      : error instanceof Error ? error.message : 'Attendance session request failed.'
+    const kind = classifyAttendanceError(error)
+    if (import.meta.env.DEV) {
+      console.error('[CAMVIA Attendance] Attendance session load failed:', {
+        operation: 'attendance.session.load',
+        route: context.route ?? window.location.pathname,
+        role: context.role ?? 'unknown',
+        code,
+        kind,
+        message,
+      })
+    }
+    throw new AttendanceServiceError(kind, 'attendance.session.load', code, message)
   }
 }
 
@@ -316,7 +419,7 @@ export async function saveAttendance(
     throw new Error('One or more attendance statuses are invalid.')
   }
 
-  await runMutation('save_attendance_session', submission.classId, () => db.rpc('save_attendance_session', {
+  const sessionId = await runMutation<string>('save_attendance_session', submission.classId, () => db.rpc('save_attendance_session', {
     target_organization_id: user.organizationId,
     target_school_id: attendanceClass.schoolId,
     target_campus_id: attendanceClass.campusId,
@@ -329,8 +432,11 @@ export async function saveAttendance(
       note: (submission.notes[studentId] ?? '').trim(),
     })),
   }))
+  if (typeof sessionId !== 'string' || !sessionId) {
+    throw new Error('Attendance was saved, but the updated session could not be identified.')
+  }
 
-  return fetchAttendanceState({ role: user.role, route: window.location.pathname })
+  return fetchAttendanceSessionState(sessionId, { role: user.role, route: window.location.pathname })
 }
 
 export async function correctAttendanceSession(payload: {
@@ -348,5 +454,99 @@ export async function correctAttendanceSession(payload: {
     })),
     p_reason: payload.reason,
   }))
-  return fetchAttendanceState(context)
+  return fetchAttendanceSessionState(payload.sessionId, context)
+}
+
+
+export async function issueAttendanceQr(studentId: string): Promise<string> {
+  const { data, error, status } = await requireSupabase().rpc('issue_student_attendance_qr', { target_student_id: studentId })
+  if (error) {
+    const kind = classifyAttendanceError({ ...error, status })
+    const messages: Record<AttendanceErrorKind, string> = {
+      RPC_MISSING: 'Card issuance is unavailable on this server. Ask your deployment administrator to check Supabase migration 053.',
+      SCHEMA_ERROR: 'The server could not issue this card. Ask your deployment administrator to check the attendance setup.',
+      PERMISSION_ERROR: 'You can only issue cards for active students in your authorized school scope.',
+      AUTH_ERROR: 'Sign in again to issue an attendance card.',
+      NETWORK_ERROR: 'Could not reach the attendance server. Check your connection and reload before retrying.',
+      DATA_ERROR: 'The server could not issue this card.',
+    }
+    throw new AttendanceServiceError(kind, 'issue_student_attendance_qr', error.code, messages[kind])
+  }
+  if (typeof data !== 'string') {
+    throw new AttendanceServiceError('DATA_ERROR', 'issue_student_attendance_qr', undefined, 'The server did not return a card token.')
+  }
+  return `camvia-attendance:${data}`
+}
+
+export type CurrentStudentIdCard = { payload: string; photo: string | null }
+
+export async function fetchCurrentStudentIdCard(studentId: string, signal: AbortSignal): Promise<CurrentStudentIdCard | null> {
+  const { data, error, status } = await requireSupabase()
+    .rpc('get_current_student_id_card', { target_student_id: studentId })
+    .abortSignal(signal)
+
+  if (error) {
+    const kind = classifyAttendanceError({ ...error, status })
+    const message = kind === 'RPC_MISSING'
+      ? 'Student ID cards are unavailable on this server. Ask your deployment administrator to check Supabase migrations 053 and 054.'
+      : kind === 'PERMISSION_ERROR'
+        ? 'This student is outside your current ID card permissions.'
+        : 'Could not load the current student ID card. Try again.'
+    throw new AttendanceServiceError(kind, 'get_current_student_id_card', error.code, message)
+  }
+  if (data === null) return null
+  if (typeof data?.token !== 'string') throw new Error('The server returned an invalid student ID card.')
+  return { payload: `camvia-attendance:${data.token}`, photo: typeof data.photo === 'string' ? data.photo : null }
+}
+
+export async function saveStudentIdCardPhoto(studentId: string, photo: string | null): Promise<void> {
+  const { error } = await requireSupabase().rpc('set_student_id_card_photo', {
+    target_student_id: studentId,
+    target_photo: photo,
+  })
+  if (error) {
+    throw new Error(error.code === '42501'
+      ? 'You do not have permission to change this student ID photo.'
+      : 'Could not save the student ID photo. Reload the current card before trying again.')
+  }
+}
+
+export type AttendanceQrResult =
+  | { status: 'valid'; studentId: string }
+  | { status: 'invalid' | 'replaced' | 'inactive' | 'wrong_class' | 'unavailable' | 'finalized' }
+
+export async function resolveAttendanceQr(
+  code: string,
+  scope: Pick<AttendanceClass, 'schoolId' | 'campusId' | 'className' | 'section'>,
+  organizationId: string,
+  date: string,
+  signal: AbortSignal,
+): Promise<AttendanceQrResult> {
+  const token = /^camvia-attendance:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(code.trim())?.[1]
+  if (!token) return { status: 'invalid' }
+  const { data, error } = await requireSupabase().rpc('resolve_student_attendance_qr', {
+    target_token: token,
+    target_organization_id: organizationId,
+    target_school_id: scope.schoolId,
+    target_campus_id: scope.campusId,
+    target_class_name: scope.className,
+    target_section: scope.section,
+    target_date: date,
+  }).abortSignal(signal)
+
+  if (!error) {
+    switch (data?.status) {
+      case 'valid':
+        if (typeof data.studentId === 'string') return { status: 'valid', studentId: data.studentId }
+        break
+      case 'invalid':
+      case 'replaced':
+      case 'inactive':
+      case 'wrong_class':
+      case 'unavailable':
+      case 'finalized':
+        return { status: data.status }
+    }
+  }
+  throw new Error('Could not check this card. Try again or mark attendance manually.')
 }

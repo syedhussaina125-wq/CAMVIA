@@ -1,3 +1,4 @@
+import { legacyStudentSignInEmail, studentAuthPassword, studentSignInEmail } from '../../supabase/functions/_shared/studentSignIn'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import type { ProfileStatus, RoleName } from '../types/database'
 import { normalizeSchoolTimezone } from '../utils/schoolTimezone'
@@ -247,14 +248,19 @@ function clearFailedAttempts(key: string): void {
 export type SignInResult = {
   success: boolean
   profile?: AppProfile
+  student?: boolean
   error?: string
   lockWaitSeconds?: number
 }
 
-export async function signInWithEmail(email: string, password: string): Promise<SignInResult> {
+export async function signInWithIdentifier(identifier: string, password: string): Promise<SignInResult> {
   if (!isSupabaseConfigured || !supabaseClient) {
     return { success: false, error: 'Supabase is not configured in this environment. Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY before enabling login.' }
   }
+
+  const normalized = identifier.trim().toLowerCase()
+  const isStudentId = !normalized.includes('@')
+  const email = isStudentId ? await studentSignInEmail(normalized) : normalized
 
   // Pre-check client-side active lockout
   const activeLock = getActiveLockout(email)
@@ -269,7 +275,14 @@ export async function signInWithEmail(email: string, password: string): Promise<
 
   let authResponse: any
   try {
-    authResponse = await supabaseClient.auth.signInWithPassword({ email, password })
+    const authPassword = isStudentId ? studentAuthPassword(password) : password
+    authResponse = await supabaseClient.auth.signInWithPassword({ email, password: authPassword })
+    if (isStudentId && authResponse.error?.code === 'invalid_credentials') {
+      const legacyEmail = legacyStudentSignInEmail(normalized)
+      if (legacyEmail) {
+        authResponse = await supabaseClient.auth.signInWithPassword({ email: legacyEmail, password })
+      }
+    }
   } catch (networkError: any) {
     // Handle Supabase 429 rate limit or network error
     const msg = String(networkError?.message ?? '').toLowerCase()
@@ -325,7 +338,17 @@ export async function signInWithEmail(email: string, password: string): Promise<
     }
 
     // Generic response for normal invalid attempts 1-4 (preserves account non-enumeration)
-    return { success: false, error: 'Invalid email or password.' }
+    return { success: false, error: 'Invalid sign-in ID, email, or password.' }
+  }
+
+  if (data.user.app_metadata.camvia_account_type === 'student') {
+    const { data: activeStudent, error: studentError } = await supabaseClient.rpc('get_my_student_account')
+    if (studentError || !activeStudent) {
+      await supabaseClient.auth.signOut()
+      return { success: false, error: 'This student account is inactive. Contact the school office.' }
+    }
+    clearFailedAttempts(email)
+    return { success: true, student: true }
   }
 
   let profile: AppProfile | null

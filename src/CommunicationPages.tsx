@@ -23,8 +23,8 @@ import type { AttendanceState } from './attendanceData'
 import type { FeeState } from './feeData'
 import type { SchoolUser } from './mockData'
 import { RecordActionMenu, DestructiveActionModal, type ActionItem } from './components/RecordActionControls'
-import { WhatsAppComposer } from './components/WhatsAppComposer'
 import { deleteCommunicationDraft } from './services/communication'
+import { normalizeWhatsAppPhone } from './utils/whatsapp'
 import { formatInSchoolTimezone, schoolDateKey } from './utils/schoolTimezone'
 
 type CommunicationPageProps = {
@@ -149,7 +149,6 @@ export function CommunicationPage(props: CommunicationPageProps) {
     if (message.status !== 'SENT' || !message.sentAt || !Number.isFinite(Date.parse(message.sentAt))) return false
     return schoolDateKey(props.user.schoolTimezone, new Date(message.sentAt)) === today
   }).length
-  const deliveryIssues = messages.filter((message) => message.status === 'SENT' && message.deliveryStatus === 'FAILED').length
 
   const openNewDraft = () => {
     setEditing(createBlankDraft(props.user))
@@ -228,7 +227,7 @@ export function CommunicationPage(props: CommunicationPageProps) {
       : operation.type === 'reject'
         ? 'Message rejected and retained in history.'
         : operation.type === 'send'
-          ? 'Message marked as sent.'
+          ? 'Message marked sent by staff.'
           : 'Message submitted for approval.')
   }
 
@@ -258,15 +257,14 @@ export function CommunicationPage(props: CommunicationPageProps) {
   return (
     <section className="communication-page">
       <header className="communication-heading">
-        <div><h1>Parent Communication</h1><p>Prepare, review and track parent messages.</p></div>
+        <div><h1>Parent Communication</h1><p>Prepare and review parent messages, then record when staff send them.</p></div>
         {canCreate ? <button type="button" className="primary-button small-button" onClick={openNewDraft}><FilePlus2 size={16} /> New Message</button> : null}
       </header>
 
       <div className="communication-summary-grid">
         <CommunicationMetric label="Drafts" value={draftsCount} tone="blue" />
         <CommunicationMetric label="Awaiting Approval" value={approvalCount} tone="amber" />
-        <CommunicationMetric label="Sent Today" value={sentToday} tone="green" />
-        <CommunicationMetric label="Delivery Issues" value={deliveryIssues} tone="red" />
+        <CommunicationMetric label="Marked Sent Today" value={sentToday} tone="green" />
       </div>
 
       <section className="communication-panel">
@@ -427,14 +425,6 @@ function CommunicationEditor({ form, students, fees, attendance, user, onChange,
     () => getFeeInvoices(fees, students, user).filter((invoice) => invoice.outstandingAmount > 0),
     [fees, students, user],
   )
-  const selectedFee = selectedStudent
-    ? accessibleInvoices.find((invoice) =>
-      invoice.studentId === selectedStudent.id &&
-      (form.sourceType !== 'FEE' || !form.sourceId || invoice.id === form.sourceId),
-    )
-    : undefined
-  const attendanceSummary = selectedStudent ? getStudentAttendance(selectedStudent, attendance) : null
-  const latestAttendance = attendanceSummary?.recent[0]
   return (
     <form className="communication-editor" onSubmit={(event) => {
       event.preventDefault()
@@ -462,40 +452,12 @@ function CommunicationEditor({ form, students, fees, attendance, user, onChange,
         <label>Guardian<input readOnly value={selectedStudent?.guardian.name ?? form.guardianName} /></label>
         {form.studentId && !form.guardianId ? <p className="communication-feedback error" role="alert">No authorized guardian is linked to this student.</p> : null}
         <label>Message type<select required value={form.type} onChange={(event) => onChange({ ...form, type: event.target.value as CommunicationType, message: form.message || templateFor(event.target.value as CommunicationType, selectedStudent, attendance) })}>{allowedTypes.map((type) => <option key={type}>{type}</option>)}</select></label>
-        <label>Channel<select required value={form.channel} onChange={(event) => onChange({ ...form, channel: event.target.value as CommunicationChannel })}>{communicationChannels.map((channel) => <option key={channel}>{channel}</option>)}</select></label>
+        <label>Channel<select required value={form.channel} onChange={(event) => onChange({ ...form, channel: event.target.value as CommunicationChannel })}>{communicationChannels.map((channel) => <option key={channel} value={channel}>{channel === 'WhatsApp' ? channel : `${channel} (manual)`}</option>)}</select></label>
         {user.role === 'finance' ? <label className="communication-message-field">Related fee invoice<select required value={form.sourceId} onChange={(event) => onChange({ ...form, sourceType: 'FEE', sourceId: event.target.value })}><option value="">Select invoice</option>{accessibleInvoices.filter((invoice) => invoice.studentId === form.studentId).map((invoice) => <option key={invoice.id} value={invoice.id}>{invoice.month} · PKR {new Intl.NumberFormat('en-PK').format(invoice.outstandingAmount)} due {formatDate(invoice.dueDate)}</option>)}</select></label> : null}
         <label className="communication-message-field">Message<textarea required rows={7} value={form.message} onChange={(event) => onChange({ ...form, message: event.target.value })} /></label>
       </div>
-      <p className="communication-template-note">Draft source: deterministic template. No AI or external messaging service is used.</p>
+      <p className="communication-template-note">Submit the draft for approval. Reviewers can then open WhatsApp or record a message sent manually.</p>
       <div className="communication-editor-actions">
-        {selectedStudent ? (
-          <WhatsAppComposer
-            student={selectedStudent}
-            user={user}
-            initialTemplate={user.role === 'finance'
-              ? 'Fee Reminder'
-              : form.type === 'Attendance Reminder'
-                ? 'Attendance Alert'
-                : form.type === 'General Notice'
-                  ? 'General Message'
-                  : 'Custom Message'}
-            initialMessage={form.type === 'Attendance Reminder' ? '' : form.message}
-            buttonLabel="Prepare WhatsApp"
-            context={{
-              attendance: attendanceSummary
-                ? {
-                    status: latestAttendance?.status ?? null,
-                    date: latestAttendance?.date,
-                    rate: attendanceSummary.counts.rate,
-                    recordedDays: attendanceSummary.counts.total,
-                  }
-                : undefined,
-              fee: selectedFee
-                ? { outstandingAmount: selectedFee.outstandingAmount, dueDate: selectedFee.dueDate }
-                : undefined,
-            }}
-          />
-        ) : null}
         <button type="button" className="secondary-button" onClick={onCancel} disabled={saving}>Cancel</button>
         <button type="submit" className="secondary-button" disabled={saving || !form.guardianId}>{saving ? 'Saving…' : form.status === 'AWAITING_APPROVAL' ? 'Save Changes' : 'Save Draft'}</button>
         {form.status !== 'AWAITING_APPROVAL' ? <button type="button" className="primary-button" disabled={saving || !form.guardianId} onClick={(event) => {
@@ -596,12 +558,19 @@ function CommunicationReview({ message, user, userNames, rejectReason, onRejectR
     (message.createdByUserId === user.id || user.role === 'admin' || user.role === 'principal')
   const canDelete = (message.status === 'DRAFT' || message.status === 'REJECTED') &&
     (user.role === 'admin' || user.role === 'principal' || message.createdByUserId === user.id)
+  const canOpenWhatsApp = isReviewer && message.status === 'APPROVED' && message.channel === 'WhatsApp'
+  const phone = canOpenWhatsApp && message.guardianId === message.student.guardian.id
+    ? normalizeWhatsAppPhone(message.student.guardian.phone)
+    : null
+  const whatsAppUrl = phone && message.message.trim()
+    ? `https://wa.me/${phone}?text=${encodeURIComponent(message.message.trim())}`
+    : null
   return (
     <section className="communication-review-card">
       <div className="communication-review-heading"><div><p className="eyebrow">Message review</p><h2>{message.student.firstName} {message.student.lastName}</h2><p>{message.guardianName} · {message.type} · {message.channel}</p></div><span className={`communication-status ${message.status.toLowerCase()}`}>{displayStatus(message.status)}</span></div>
       <pre className="communication-message-body">{message.message}</pre>
       {message.rejectionReason ? <p className="communication-rejection-reason"><strong>Rejection reason:</strong> {message.rejectionReason}</p> : null}
-      <div className="communication-audit-history"><strong>History</strong>{message.history.map((entry, index) => <span key={`${entry.action}-${entry.timestamp}-${index}`}>{entry.action} · {entry.userName || userNames.get(entry.userId) || 'School staff'} · {formatDateTime(entry.timestamp, user.schoolTimezone)}</span>)}</div>
+      <div className="communication-audit-history"><strong>History</strong>{message.history.map((entry, index) => <span key={`${entry.action}-${entry.timestamp}-${index}`}>{entry.action === 'Sent' ? 'Marked sent by staff' : entry.action} · {entry.userName || userNames.get(entry.userId) || 'School staff'} · {formatDateTime(entry.timestamp, user.schoolTimezone)}</span>)}</div>
       <div className="communication-review-actions">
         {mayEdit ? <button type="button" className="secondary-button" onClick={onEdit}>Edit</button> : null}
         {canDelete ? (
@@ -620,8 +589,10 @@ function CommunicationReview({ message, user, userNames, rejectReason, onRejectR
           <label className="rejection-reason-input">Rejection reason<input value={rejectReason} onChange={(event) => onRejectReason(event.target.value)} placeholder="Optional" /></label>
           <button type="button" className="primary-button" onClick={() => onOperation({ type: 'approve', messageId: message.id }, 'Awaiting Approval')}><Check size={15} /> Approve</button>
         </> : null}
-        {isReviewer && message.status === 'APPROVED' ? <button type="button" className="primary-button" onClick={() => onOperation({ type: 'send', messageId: message.id }, 'Sent')}><Send size={15} /> Mark as Sent</button> : null}
-        {message.status === 'SENT' ? <span className={`delivery-result ${message.deliveryStatus?.toLowerCase()}`}>Delivery: {message.deliveryStatus}</span> : null}
+        {whatsAppUrl ? <a className="secondary-button" href={whatsAppUrl} target="_blank" rel="noopener noreferrer">Open in WhatsApp</a> : null}
+        {canOpenWhatsApp && !whatsAppUrl ? <span role="status">A valid phone number for the selected guardian is required to open WhatsApp.</span> : null}
+        {isReviewer && message.status === 'APPROVED' ? <button type="button" className="primary-button" onClick={() => onOperation({ type: 'send', messageId: message.id }, 'Sent')}><Send size={15} /> Mark Sent by Staff</button> : null}
+        {message.status === 'SENT' ? <span className="status-pill">Marked sent by staff</span> : null}
       </div>
     </section>
   )
@@ -718,6 +689,7 @@ function CommunicationErrorState({ error, onRetry }: { error: string; onRetry: (
 }
 
 function displayStatus(status: CommunicationStatus): string {
+  if (status === 'SENT') return 'Marked sent by staff'
   return status.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, (character) => character.toUpperCase())
 }
 

@@ -1,0 +1,10 @@
+.school-calendar-page { display: grid; gap: var(--ui-space-5); }
+.school-calendar-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr); gap: var(--ui-space-4); align-items: start; }
+.school-calendar-form,.school-calendar-form label,.school-calendar-page .panel-card > label { display: grid; gap: .4rem; }
+.school-calendar-form { gap: .8rem; }
+.school-calendar-dates { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; }
+.school-calendar-actions { display: flex; gap: .6rem; }
+.school-calendar-list > div { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .75rem 0; border-bottom: 1px solid #e6edf7; }
+.school-calendar-list span:first-child { display: grid; gap: .25rem; }
+.school-calendar-list small { color: #64748b; }
+@media (max-width: 800px) { .school-calendar-grid { grid-template-columns: 1fr; } }

@@ -16,6 +16,7 @@ import {
   restoreTrashedStudent,
   restoreTrashedAttendanceSession,
   permanentlyDeleteTrashItem,
+  permanentlyDeleteStudentsBulk,
   purgeTestHandoverStudent,
 } from './services/trash'
 import {
@@ -93,6 +94,10 @@ export function TrashPage({ onRefreshAll }: TrashPageProps) {
   const [viewingAdmission, setViewingAdmission] = useState<TrashedItem | null>(null)
   const [deletingItem, setDeletingItem] = useState<TrashedItem | null>(null)
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([])
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
+  const [bulkDeleteConfirmation, setBulkDeleteConfirmation] = useState('')
+  const [bulkDeleting, setBulkDeleting] = useState(false)
   const [testHandoverConfirmation, setTestHandoverConfirmation] = useState('')
   const [testHandoverReason, setTestHandoverReason] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -254,6 +259,51 @@ export function TrashPage({ onRefreshAll }: TrashPageProps) {
       setActionError(formatRpcErrorMessage(err))
     } finally {
       setRestoring(false)
+    }
+  }
+
+  const trashedStudentIds = filteredItems
+    .filter((item) => item.record_type === 'STUDENT')
+    .map((item) => item.id)
+
+  const toggleStudentSelection = (studentId: string) => {
+    setSelectedStudentIds((prev) =>
+      prev.includes(studentId) ? prev.filter((id) => id !== studentId) : [...prev, studentId],
+    )
+  }
+
+  const toggleSelectAllStudents = () => {
+    setSelectedStudentIds((prev) =>
+      trashedStudentIds.length > 0 && trashedStudentIds.every((id) => prev.includes(id))
+        ? []
+        : trashedStudentIds,
+    )
+  }
+
+  const handleBulkPermanentDelete = async () => {
+    if (!selectedStudentIds.length || bulkDeleteConfirmation !== 'DELETE') return
+    setBulkDeleting(true)
+    setActionError('')
+    setActionSuccess('')
+    try {
+      const result = await permanentlyDeleteStudentsBulk(selectedStudentIds, bulkDeleteConfirmation)
+      if (!result.success) {
+        setActionError(result.message)
+        return
+      }
+      const deletedSet = new Set(selectedStudentIds)
+      setItems((current) =>
+        current.filter((item) => !(item.record_type === 'STUDENT' && deletedSet.has(item.id))),
+      )
+      setSelectedStudentIds([])
+      setBulkDeleteOpen(false)
+      setBulkDeleteConfirmation('')
+      setActionSuccess(`Permanently deleted ${deletedSet.size} selected ${deletedSet.size === 1 ? 'student' : 'students'}.`)
+      await onRefreshAll?.()
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Bulk permanent deletion failed.')
+    } finally {
+      setBulkDeleting(false)
     }
   }
 
@@ -554,11 +604,30 @@ export function TrashPage({ onRefreshAll }: TrashPageProps) {
             </p>
           </div>
         ) : (
-          <div className="table-responsive trash-record-list">
-            <table className="student-table trash-records-table">
-              <thead>
-                <tr>
-                  <th>Type</th>
+          <>
+            {selectedStudentIds.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', marginBottom: '0.85rem', padding: '0.75rem 1rem', background: '#f8fafd', border: '1px solid #dbe4f1', borderRadius: '0.6rem' }}>
+                <strong>{selectedStudentIds.length} {selectedStudentIds.length === 1 ? 'student' : 'students'} selected</strong>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button type="button" className="secondary-button compact-button" onClick={() => setSelectedStudentIds([])}>Clear</button>
+                  <button type="button" className="danger-button compact-button" onClick={() => { setBulkDeleteConfirmation(''); setActionError(''); setBulkDeleteOpen(true) }}>Permanently Delete Selected</button>
+                </div>
+              </div>
+            )}
+            <div className="table-responsive trash-record-list">
+              <table className="student-table trash-records-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: '36px' }}>
+                      <input
+                        type="checkbox"
+                        aria-label="Select all trashed students"
+                        checked={trashedStudentIds.length > 0 && trashedStudentIds.every((id) => selectedStudentIds.includes(id))}
+                        disabled={trashedStudentIds.length === 0}
+                        onChange={toggleSelectAllStudents}
+                      />
+                    </th>
+                    <th>Type</th>
                   <th>Record Name</th>
                   <th>Identifier</th>
                   <th>Moved / Rejected By</th>
@@ -573,6 +642,16 @@ export function TrashPage({ onRefreshAll }: TrashPageProps) {
                   const badgeStyle = daysBadgeColor(item.days_remaining ?? 30)
                   return (
                     <tr key={`${item.record_type}-${item.id}`}>
+                      <td>
+                        {item.record_type === 'STUDENT' ? (
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${item.name}`}
+                            checked={selectedStudentIds.includes(item.id)}
+                            onChange={() => toggleStudentSelection(item.id)}
+                          />
+                        ) : null}
+                      </td>
                       <td data-label="Type">
                         <span className={badgeClassFor(item.record_type)}>
                           {recordTypeLabel(item.record_type)}
@@ -694,6 +773,7 @@ export function TrashPage({ onRefreshAll }: TrashPageProps) {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 
@@ -746,6 +826,26 @@ export function TrashPage({ onRefreshAll }: TrashPageProps) {
           </div>
         </div>
       )}
+      {bulkDeleteOpen ? (
+        <div className="user-modal-backdrop" role="presentation">
+          <section className="user-modal" role="dialog" aria-modal="true" aria-label="Permanently Delete Selected Students" style={{ padding: '1.5rem' }}>
+            <div className="user-modal-heading">
+              <h2>Permanently Delete {selectedStudentIds.length} Selected {selectedStudentIds.length === 1 ? 'Student' : 'Students'}?</h2>
+              <button type="button" className="icon-button" aria-label="Close" onClick={() => { if (!bulkDeleting) setBulkDeleteOpen(false) }}>×</button>
+            </div>
+            <p className="student-muted">This will permanently remove the selected students, their portal/Auth accounts, marks, homework, attendance, and student-specific fees. This action cannot be undone.</p>
+            <label style={{ display: 'grid', gap: '0.4rem', margin: '0.75rem 0' }}>
+              <span>Type <strong>DELETE</strong> to confirm</span>
+              <input value={bulkDeleteConfirmation} onChange={(e) => setBulkDeleteConfirmation(e.target.value)} placeholder="DELETE" disabled={bulkDeleting} />
+            </label>
+            {actionError ? <p className="communication-feedback error" role="alert">{actionError}</p> : null}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1rem' }}>
+              <button type="button" className="secondary-button" disabled={bulkDeleting} onClick={() => setBulkDeleteOpen(false)}>Cancel</button>
+              <button type="button" className="danger-button" disabled={bulkDeleting || bulkDeleteConfirmation !== 'DELETE'} onClick={() => void handleBulkPermanentDelete()}>{bulkDeleting ? 'Deleting…' : 'Permanently Delete Selected'}</button>
+            </div>
+          </section>
+        </div>
+      ) : null}
       {viewingAdmission ? (
         <Suspense fallback={null}>
           <TrashAdmissionModal item={viewingAdmission} onClose={() => setViewingAdmission(null)} />
