@@ -9,26 +9,105 @@
   margin: 0;
 }
 
-.student-id-actions,
-.student-id-sides {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 14px;
+.student-id-intro,
+.student-id-photo-help {
+  color: var(--camvia-text-secondary);
+  line-height: 1.5;
 }
 
-.student-id-actions label {
+.student-id-workspace {
   display: grid;
-  gap: 4px;
+  gap: 20px;
+}
+
+.student-id-workspace.has-preview {
+  grid-template-columns: minmax(0, 360px) minmax(260px, 1fr);
+  align-items: center;
+  gap: clamp(24px, 4vw, 48px);
+}
+
+.student-id-controls,
+.student-id-photo-controls {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
   min-width: 0;
 }
 
-.student-id-actions input {
-  max-width: 100%;
+.student-id-photo-controls {
+  width: min(100%, 400px);
+  gap: 8px;
+}
+
+.student-id-photo-field {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  color: var(--camvia-text-primary);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.student-id-photo-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 5px;
+  border: 1px solid var(--camvia-border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--camvia-text-secondary);
+  font: inherit;
+}
+
+.student-id-photo-field input::file-selector-button {
+  min-height: 30px;
+  margin-right: 10px;
+  padding: 5px 12px;
+  border: 1px solid #c8dcff;
+  border-radius: 7px;
+  background: #f0f6ff;
+  color: #003dd8;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.student-id-photo-field input::file-selector-button:hover {
+  background: #e5efff;
+}
+
+.student-id-photo-field input:focus-visible {
+  outline: 2px solid var(--camvia-border-focus);
+  outline-offset: 2px;
+}
+
+.student-id-photo-field input:disabled {
+  background: #f4f7fb;
+  cursor: not-allowed;
+}
+
+.student-id-photo-help {
+  font-size: 0.78rem;
+}
+
+.student-id-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.student-id-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 180px));
+  align-items: start;
+  gap: 14px;
 }
 
 .student-id-sides figure {
-  width: min(180px, 100%);
+  min-width: 0;
 }
 
 .student-id-sides img {
@@ -37,9 +116,35 @@
   aspect-ratio: 54 / 85.6;
   border: 1px solid #d6e6de;
   border-radius: 10px;
+  background: #fff;
+  object-fit: contain;
 }
 
 .student-id-sides figcaption {
-  margin-top: 5px;
+  margin-top: 6px;
+  color: var(--camvia-text-secondary);
+  font-size: 0.84rem;
   text-align: center;
+}
+
+@media (max-width: 760px) {
+  .student-id-workspace.has-preview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+
+@media (max-width: 480px) {
+  .student-id-sides {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .student-id-actions {
+    width: 100%;
+  }
+
+  .student-id-actions > button {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
 }

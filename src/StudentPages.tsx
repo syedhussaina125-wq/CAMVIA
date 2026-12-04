@@ -37,6 +37,7 @@ import type { CsvSkippedRow } from './utils/studentDuplicates'
 import { trashStudent } from './services/trash'
 import { RecordActionMenu, DestructiveActionModal, type ActionItem } from './components/RecordActionControls'
 import { StudentAccountPanel } from './components/StudentAccountPanel'
+import { StudentAvatar } from './components/StudentAvatar'
 import { StudentIdCardPanel } from './components/StudentIdCardPanel'
 import { StudentEditModal } from './components/StudentEditModal'
 import { GuardianModal } from './components/GuardianModal'
@@ -504,6 +505,7 @@ function StudentDirectorySection({
   campusOptions,
   directoryStudents,
   totalCount,
+  photoError,
   page,
   totalPages,
   setPage,
@@ -532,6 +534,7 @@ function StudentDirectorySection({
   campusOptions: StudentCampusOption[]
   directoryStudents: Student[]
   totalCount: number
+  photoError: string | null
   page: number
   totalPages: number
   setPage: (page: number) => void
@@ -661,6 +664,7 @@ function StudentDirectorySection({
               </div>
             </div>
           )}
+          {photoError ? <p className="communication-feedback error" role="alert">{photoError}</p> : null}
           <div className="student-table-card">
             <table className="student-table">
               <thead>
@@ -689,7 +693,12 @@ function StudentDirectorySection({
                           onChange={() => toggleStudentSelection(student.id)}
                         />
                       </td>
-                      <td><strong>{student.firstName} {student.lastName}</strong></td>
+                      <td className="student-table-name-cell">
+                        <div className="student-name-cell">
+                          <StudentAvatar firstName={student.firstName} lastName={student.lastName} photo={student.profilePhoto} />
+                          <strong title={`${student.firstName} ${student.lastName}`}>{student.firstName} {student.lastName}</strong>
+                        </div>
+                      </td>
                       <td>{student.studentId}</td><td>{student.className}</td><td>{student.section}</td><td>{student.rollNumber}</td>
                       <td><span className={`status-pill ${student.status === 'Active' ? 'success' : 'muted'}`}>{student.status}</span></td>
                       <td>
@@ -710,7 +719,7 @@ function StudentDirectorySection({
               return (
                 <article className="student-mobile-card" key={student.id}>
                   <div className="student-mobile-title">
-                    <div className="student-avatar"><UserRound size={18} /></div>
+                    <StudentAvatar firstName={student.firstName} lastName={student.lastName} photo={student.profilePhoto} />
                     <div><strong>{student.firstName} {student.lastName}</strong><span>{student.studentId}</span></div>
                     <span className={`status-pill ${student.status === 'Active' ? 'success' : 'muted'}`}>{student.status}</span>
                   </div>
@@ -1277,6 +1286,7 @@ export function StudentsPage({ user, onAddStudent, onImportStudents, onRefresh }
           campusOptions={directoryCampuses}
           directoryStudents={directoryStudents}
           totalCount={totalCount}
+          photoError={directoryPage?.photoError ?? null}
           page={page}
           totalPages={totalPages}
           setPage={changeDirectoryPage}

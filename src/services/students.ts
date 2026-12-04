@@ -37,6 +37,11 @@ type StudentRow = {
   campus_id: string
 }
 
+type StudentRosterPhotoRow = {
+  student_id: string
+  photo: string
+}
+
 export async function fetchStudentCampusOptions(scope: {
   organizationId: string
   schoolId: string
@@ -103,6 +108,7 @@ export type StudentRosterPage = {
   pageSize: number
   total: number
   totalPages: number
+  photoError: string | null
 }
 
 function requireSupabase() {
@@ -327,13 +333,41 @@ export async function fetchStudentRosterPage(
   if (error) throw error
   if (typeof count !== 'number') throw new Error('Student roster total was not returned.')
 
-  const students = await mapRows((data ?? []) as StudentRow[], false)
+  const studentRows = (data ?? []) as StudentRow[]
+  const photoByStudentId = new Map<string, string>()
+  let photoError: string | null = null
+  if (studentRows.length > 0) {
+    const { data: photos, error: photosError } = await db.rpc('get_student_roster_photos', {
+      target_student_ids: studentRows.map((student) => student.id),
+    })
+    if (photosError) {
+      if (import.meta.env.DEV) {
+        console.error('[Supabase] Student roster photo request failed:', photosError)
+      }
+      const errorCode = typeof photosError === 'object' && photosError !== null && 'code' in photosError
+        ? String(photosError.code)
+        : ''
+      photoError = errorCode === 'PGRST202' || errorCode === '42883'
+        ? 'Student photos need migration 092_student_roster_photos.sql. The roster is available with initials until it is applied.'
+        : 'Student photos could not be loaded. The roster is available with initials; refresh to try again.'
+    } else {
+      for (const { student_id: studentId, photo } of (photos ?? []) as StudentRosterPhotoRow[]) {
+        photoByStudentId.set(studentId, photo)
+      }
+    }
+  }
+
+  const students = await mapRows(studentRows, false)
   return {
-    students,
+    students: students.map((student) => ({
+      ...student,
+      profilePhoto: photoByStudentId.get(student.id) ?? null,
+    })),
     page: queryOptions.page,
     pageSize: queryOptions.pageSize,
     total: count,
     totalPages: Math.ceil(count / queryOptions.pageSize),
+    photoError,
   }
 }
 

@@ -104,25 +104,33 @@ export function StudentIdCardPanel({ student, school, canIssue = true }: Readonl
         <>
           {state === 'loading' && <p role="status">Loading current card…</p>}
           {state === 'ready' && <>
-            {current ? <p>Current student identity card · Use its QR for attendance. Print both sides at actual size.</p> : <p>No ID card has been issued for this student.</p>}
-            {current && <div className="student-id-actions">
-              <label>Student ID photo <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy}
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0]
-                  if (file) void changePhoto(file)
-                  event.currentTarget.value = ''
-                }} /></label>
-              {current.photo && <button type="button" className="secondary-button" disabled={busy} onClick={() => void changePhoto(null)}>Remove photo</button>}
-            </div>}
-            {sides && <div className="student-id-sides">
-              <figure><img src={sides.front} alt="Front of the current student ID card" /><figcaption>Front</figcaption></figure>
-              <figure><img src={sides.back} alt="Back of the current student ID card with attendance QR" /><figcaption>Back</figcaption></figure>
-            </div>}
-            <div className="student-id-actions">
-              {canIssue && <button type="button" className={current ? 'secondary-button' : 'primary-button'} disabled={busy} onClick={() => void issue()}>
-                {current ? 'Replace card' : 'Create identity card'}
-              </button>}
-              {current && <button type="button" className="primary-button" disabled={!sides || busy} onClick={() => void download()}>Download printable PDF</button>}
+            <p className="student-id-intro">{current ? 'Current student identity card · Use its QR for attendance. Print both sides at actual size.' : 'No ID card has been issued for this student.'}</p>
+            <div className={`student-id-workspace${sides ? ' has-preview' : ''}`}>
+              {sides && <div className="student-id-sides">
+                <figure><img src={sides.front} alt="Front of the current student ID card" /><figcaption>Front</figcaption></figure>
+                <figure><img src={sides.back} alt="Back of the current student ID card with attendance QR" /><figcaption>Back</figcaption></figure>
+              </div>}
+              <div className="student-id-controls">
+                {current && <div className="student-id-photo-controls">
+                  <label className="student-id-photo-field">
+                    <span>Student ID photo</span>
+                    <input type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="student-id-photo-help" disabled={busy}
+                      onChange={(event) => {
+                        const file = event.currentTarget.files?.[0]
+                        if (file) void changePhoto(file)
+                        event.currentTarget.value = ''
+                      }} />
+                  </label>
+                  <p id="student-id-photo-help" className="student-id-photo-help">JPG, PNG, or WebP · Up to 10 MB · Cropped to fit the card</p>
+                  {current.photo && <button type="button" className="secondary-button" disabled={busy} onClick={() => void changePhoto(null)}>Remove photo</button>}
+                </div>}
+                <div className="student-id-actions">
+                  {canIssue && <button type="button" className={current ? 'secondary-button' : 'primary-button'} disabled={busy} onClick={() => void issue()}>
+                    {current ? 'Replace card' : 'Create identity card'}
+                  </button>}
+                  {current && <button type="button" className="primary-button" disabled={!sides || busy} onClick={() => void download()}>Download printable PDF</button>}
+                </div>
+              </div>
             </div>
           </>}
           {error && <p role="alert">{error}</p>}

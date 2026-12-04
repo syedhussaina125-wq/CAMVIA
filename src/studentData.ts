@@ -22,6 +22,7 @@ export type Student = {
   organizationId?: string
   schoolId?: string
   campusId?: string
+  profilePhoto?: string | null
   guardian: {
     id?: string
     name: string
