@@ -571,15 +571,29 @@ function StudentDirectorySection({
     if (!selectedStudentIds.length) return
     setBulkTrashing(true)
     setBulkTrashError('')
+    const completedStudentIds: string[] = []
     try {
       const reason = bulkTrashReason.trim() || 'Bulk moved to Trash by Admin'
-      await Promise.all(selectedStudentIds.map((id) => trashStudent(id, reason)))
+      for (const id of selectedStudentIds) {
+        await trashStudent(id, reason)
+        completedStudentIds.push(id)
+      }
       setSelectedStudentIds([])
       setBulkTrashOpen(false)
       setBulkTrashReason('')
       onRetry()
     } catch (err) {
-      setBulkTrashError(err instanceof Error ? err.message : 'Could not move selected students to Trash.')
+      setSelectedStudentIds((current) => current.filter((id) => !completedStudentIds.includes(id)))
+      const errorMessage = err instanceof Error ? err.message : 'Could not move selected students to Trash.'
+      const progressMessage = completedStudentIds.length
+        ? `${completedStudentIds.length} student${completedStudentIds.length === 1 ? '' : 's'} were confirmed moved. The remaining requests were not processed.`
+        : ''
+      setBulkTrashError([
+        progressMessage,
+        errorMessage,
+        'If the connection closed, check Trash before retrying because the current request may have completed.',
+      ].filter(Boolean).join(' '))
+      onRetry()
     } finally {
       setBulkTrashing(false)
     }
