@@ -15,6 +15,7 @@ import {
   parseStudentRosterQuery,
   type StudentRosterQueryInput,
 } from './studentRoster'
+import { fetchStudentProfilePhotos, studentProfilePhotoErrorMessage } from './studentPhotos'
 
 const client = supabase as any
 const pageSize = 1000
@@ -103,6 +104,7 @@ export type StudentRosterPage = {
   pageSize: number
   total: number
   totalPages: number
+  photoError: string | null
 }
 
 function requireSupabase() {
@@ -327,13 +329,32 @@ export async function fetchStudentRosterPage(
   if (error) throw error
   if (typeof count !== 'number') throw new Error('Student roster total was not returned.')
 
-  const students = await mapRows((data ?? []) as StudentRow[], false)
+  const studentRows = (data ?? []) as StudentRow[]
+  let photoByStudentId = new Map<string, string>()
+  let photoError: string | null = null
+  if (studentRows.length > 0) {
+    try {
+      photoByStudentId = await fetchStudentProfilePhotos(studentRows.map((student) => student.id))
+    } catch (error) {
+      console.error('[Supabase] Student roster profile photos request failed:', error)
+      photoError = studentProfilePhotoErrorMessage(
+        error,
+        'Student profile pictures could not be loaded. The roster is available; retry after checking the connection.',
+      )
+    }
+  }
+
+  const students = await mapRows(studentRows, false)
   return {
-    students,
+    students: students.map((student) => ({
+      ...student,
+      profilePhoto: photoByStudentId.get(student.id) ?? null,
+    })),
     page: queryOptions.page,
     pageSize: queryOptions.pageSize,
     total: count,
     totalPages: Math.ceil(count / queryOptions.pageSize),
+    photoError,
   }
 }
 
@@ -355,7 +376,21 @@ export async function fetchStudentById(studentUuid: string): Promise<Student | n
   if (error) throw error
   if (!data) return null
   const [student] = await mapRows([data as StudentRow])
-  return student ?? null
+  if (!student) return null
+  try {
+    const photos = await fetchStudentProfilePhotos([student.id])
+    return { ...student, profilePhoto: photos.get(student.id) ?? null }
+  } catch (photoLoadError) {
+    console.error('[Supabase] Student profile photo request failed:', photoLoadError)
+    return {
+      ...student,
+      profilePhoto: null,
+      profilePhotoError: studentProfilePhotoErrorMessage(
+        photoLoadError,
+        'The student profile picture could not be loaded.',
+      ),
+    }
+  }
 }
 
 export async function fetchTeacherAssignments(): Promise<TeacherAssignment[]> {

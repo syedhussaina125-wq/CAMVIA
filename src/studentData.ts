@@ -32,6 +32,8 @@ export type Student = {
   status: StudentStatus
   campus: string
   activity: StudentActivity[]
+  profilePhoto?: string | null
+  profilePhotoError?: string | null
 }
 
 export type NewStudent = Pick<

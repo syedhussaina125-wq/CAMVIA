@@ -36,6 +36,7 @@ import type { StudentRosterSortField } from './services/studentRoster'
 import type { CsvSkippedRow } from './utils/studentDuplicates'
 import { trashStudent } from './services/trash'
 import { RecordActionMenu, DestructiveActionModal, type ActionItem } from './components/RecordActionControls'
+import { StudentAvatar } from './components/StudentAvatar'
 import { StudentEditModal } from './components/StudentEditModal'
 import { GuardianModal } from './components/GuardianModal'
 import { WhatsAppComposer } from './components/WhatsAppComposer'
@@ -501,6 +502,7 @@ function StudentDirectorySection({
   setSortDirection,
   campusOptions,
   directoryStudents,
+  photoError,
   totalCount,
   page,
   totalPages,
@@ -529,6 +531,7 @@ function StudentDirectorySection({
   setSortDirection: (value: 'asc' | 'desc') => void
   campusOptions: StudentCampusOption[]
   directoryStudents: Student[]
+  photoError: string | null
   totalCount: number
   page: number
   totalPages: number
@@ -598,6 +601,8 @@ function StudentDirectorySection({
         </select>
       </div>
 
+      {photoError ? <p className="communication-feedback error" role="alert">{photoError}</p> : null}
+
       {loading ? (
         <StudentListState title="Loading students…" />
       ) : error ? (
@@ -619,7 +624,12 @@ function StudentDirectorySection({
                   const studentActions = getStudentActions(student)
                   return (
                     <tr key={student.id}>
-                      <td><strong>{student.firstName} {student.lastName}</strong></td>
+                      <td>
+                        <div className="student-name-cell">
+                          <StudentAvatar firstName={student.firstName} lastName={student.lastName} photo={student.profilePhoto} />
+                          <strong title={`${student.firstName} ${student.lastName}`}>{student.firstName} {student.lastName}</strong>
+                        </div>
+                      </td>
                       <td>{student.studentId}</td><td>{student.className}</td><td>{student.section}</td><td>{student.rollNumber}</td>
                       <td><span className={`status-pill ${student.status === 'Active' ? 'success' : 'muted'}`}>{student.status}</span></td>
                       <td>
@@ -640,7 +650,7 @@ function StudentDirectorySection({
               return (
                 <article className="student-mobile-card" key={student.id}>
                   <div className="student-mobile-title">
-                    <div className="student-avatar"><UserRound size={18} /></div>
+                    <StudentAvatar firstName={student.firstName} lastName={student.lastName} photo={student.profilePhoto} />
                     <div><strong>{student.firstName} {student.lastName}</strong><span>{student.studentId}</span></div>
                     <span className={`status-pill ${student.status === 'Active' ? 'success' : 'muted'}`}>{student.status}</span>
                   </div>
@@ -1181,6 +1191,7 @@ export function StudentsPage({ user, onAddStudent, onImportStudents, onRefresh }
           setSortDirection={changeDirectorySortDirection}
           campusOptions={directoryCampuses}
           directoryStudents={directoryStudents}
+          photoError={directoryPage?.photoError ?? null}
           totalCount={totalCount}
           page={page}
           totalPages={totalPages}
@@ -1201,6 +1212,11 @@ export function StudentsPage({ user, onAddStudent, onImportStudents, onRefresh }
           userRole={user.role}
           campuses={campuses}
           onClose={() => setEditingStudent(null)}
+          onPhotoSaved={() => {
+            setDirectoryLoading(true)
+            setDirectoryError('')
+            setDirectoryReload((current) => current + 1)
+          }}
           onSave={handleEditStudent}
         />
       )}
@@ -1453,9 +1469,12 @@ export function StudentDetailPage({ user, attendance, attendanceLoading, attenda
     <section className="student-detail-page">
       <button type="button" className="back-link" onClick={() => navigate('/students')}><ArrowLeft size={16} /> Students</button>
       {actionError ? <p className="communication-feedback error" role="alert">{actionError}</p> : null}
+      {authorizedStudent.profilePhotoError ? (
+        <p className="communication-feedback error" role="alert">{authorizedStudent.profilePhotoError}</p>
+      ) : null}
       <div className="student-detail-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div className="student-avatar student-avatar-large"><UserRound size={24} /></div>
+          <StudentAvatar firstName={authorizedStudent.firstName} lastName={authorizedStudent.lastName} photo={authorizedStudent.profilePhoto} />
           <div className="student-detail-name">
             <h1>{authorizedStudent.firstName} {authorizedStudent.lastName}</h1>
             <p>{authorizedStudent.studentId} <span>·</span> {authorizedStudent.className}-{authorizedStudent.section}</p>
@@ -1495,6 +1514,9 @@ export function StudentDetailPage({ user, attendance, attendanceLoading, attenda
           userRole={user.role}
           campuses={campuses}
           onClose={() => setEditingStudent(false)}
+          onPhotoSaved={(photo) => setAuthorizedStudent((current) => current
+            ? { ...current, profilePhoto: photo, profilePhotoError: null }
+            : current)}
           onSave={handleEditStudent}
         />
       )}

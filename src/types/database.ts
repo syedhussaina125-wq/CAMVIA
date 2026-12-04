@@ -21,6 +21,7 @@ export type Database = {
           updated_at?: string
         }
         Update: Partial<Database['public']['Tables']['organizations']['Insert']>
+        Relationships: []
       }
       schools: {
         Row: {
@@ -56,6 +57,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: Partial<Database['public']['Tables']['schools']['Insert']>
+        Relationships: []
       }
       campuses: {
         Row: {
@@ -83,6 +85,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: Partial<Database['public']['Tables']['campuses']['Insert']>
+        Relationships: []
       }
       integration_configs: {
         Row: {
@@ -106,6 +109,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: Partial<Database['public']['Tables']['integration_configs']['Insert']>
+        Relationships: []
       }
       roles: {
         Row: {
@@ -117,6 +121,7 @@ export type Database = {
           description?: string | null
         }
         Update: Partial<Database['public']['Tables']['roles']['Insert']>
+        Relationships: []
       }
       profiles: {
         Row: {
@@ -144,6 +149,7 @@ export type Database = {
           updated_at?: string
         }
         Update: Partial<Database['public']['Tables']['profiles']['Insert']>
+        Relationships: []
       }
       user_roles: {
         Row: {
@@ -157,6 +163,7 @@ export type Database = {
           created_at?: string
         }
         Update: Partial<Database['public']['Tables']['user_roles']['Insert']>
+        Relationships: []
       }
       teacher_class_assignments: {
         Row: {
@@ -180,6 +187,7 @@ export type Database = {
           created_at?: string
         }
         Update: Partial<Database['public']['Tables']['teacher_class_assignments']['Insert']>
+        Relationships: []
       }
       students: {
         Row: {
@@ -217,6 +225,25 @@ export type Database = {
           updated_at?: string
         }
         Update: Partial<Database['public']['Tables']['students']['Insert']>
+        Relationships: []
+      }
+      student_profile_photos: {
+        Row: {
+          student_id: string
+          photo: string
+        }
+        Insert: {
+          student_id: string
+          photo: string
+        }
+        Update: Partial<Database['public']['Tables']['student_profile_photos']['Insert']>
+        Relationships: [{
+          foreignKeyName: 'student_profile_photos_student_id_fkey'
+          columns: ['student_id']
+          isOneToOne: true
+          referencedRelation: 'students'
+          referencedColumns: ['id']
+        }]
       }
       guardians: {
         Row: {
@@ -248,6 +275,7 @@ export type Database = {
           updated_at?: string
         }
         Update: Partial<Database['public']['Tables']['guardians']['Insert']>
+        Relationships: []
       }
       student_guardians: {
         Row: {
@@ -265,6 +293,7 @@ export type Database = {
           created_at?: string
         }
         Update: Partial<Database['public']['Tables']['student_guardians']['Insert']>
+        Relationships: []
       }
       fee_invoices: {
         Row: {
@@ -292,6 +321,7 @@ export type Database = {
           updated_at?: string
         }
         Update: Partial<Database['public']['Tables']['fee_invoices']['Insert']>
+        Relationships: []
       }
       fee_invoice_items: {
         Row: {
@@ -309,6 +339,7 @@ export type Database = {
           created_at?: string
         }
         Update: Partial<Database['public']['Tables']['fee_invoice_items']['Insert']>
+        Relationships: []
       }
       fee_payments: {
         Row: {
@@ -338,6 +369,7 @@ export type Database = {
           created_at?: string
         }
         Update: Partial<Database['public']['Tables']['fee_payments']['Insert']>
+        Relationships: []
       }
       communication_messages: {
         Row: {
@@ -391,11 +423,13 @@ export type Database = {
           updated_at?: string
         }
         Update: Partial<Database['public']['Tables']['communication_messages']['Insert']>
+        Relationships: []
       }
       communication_recipients: {
         Row: { id: string; message_id: string; student_id: string; guardian_id: string; created_at: string }
         Insert: { id?: string; message_id: string; student_id: string; guardian_id: string; created_at?: string }
         Update: Partial<Database['public']['Tables']['communication_recipients']['Insert']>
+        Relationships: []
       }
       communication_events: {
         Row: {
@@ -413,6 +447,7 @@ export type Database = {
           created_at?: string
         }
         Update: Partial<Database['public']['Tables']['communication_events']['Insert']>
+        Relationships: []
       }
       attendance_sessions: {
         Row: {
@@ -444,6 +479,7 @@ export type Database = {
           updated_at?: string
         }
         Update: Partial<Database['public']['Tables']['attendance_sessions']['Insert']>
+        Relationships: []
       }
       attendance_records: {
         Row: {
@@ -467,6 +503,7 @@ export type Database = {
           updated_at?: string
         }
         Update: Partial<Database['public']['Tables']['attendance_records']['Insert']>
+        Relationships: []
       }
     }
     Views: {
@@ -489,6 +526,7 @@ export type Database = {
           priority_rank: number
           status_rank: number
         }
+        Relationships: []
       }
     }
     Functions: {

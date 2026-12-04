@@ -78,6 +78,14 @@ CAMVIA Buddy. It returns counts only. Verify the target migration ledger and
 apply it after any outstanding earlier migrations before deploying the Buddy
 function.
 
+Migration `093_student_profile_photos.sql` adds private, school-scoped student
+profile pictures. Verify the production migration ledger and apply all
+outstanding earlier migrations in order before applying `093`. Apply this
+migration through the approved Supabase workflow before relying on profile
+picture uploads; the UI displays a migration warning until the table is
+available. Reads are limited to users authorized for the student, and writes
+are limited to Admin and Principal roles.
+
 Deploy `supabase/functions/manage-school-user` and
 `supabase/functions/purge-expired-trash` to that same Supabase project after
 reviewing their required server-only configuration and matching schema
