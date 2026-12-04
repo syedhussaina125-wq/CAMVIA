@@ -36,15 +36,19 @@ This supports direct route visits and refreshes, including `/students/:id`.
 
 ## Environment variables
 
-Configure these names for the **Production** environment in Vercel:
+Configure these names in each Vercel environment that should connect to
+Supabase, including **Preview** for branch previews and **Production** for the
+live site:
 
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
 
 These are public browser configuration values. Never add `SUPABASE_SERVICE_ROLE_KEY`,
 database passwords, `SUPABASE_TEST_*_PASSWORD`, Auth session tokens, or provider
-secrets. Verify variable names and environment scope in the Vercel dashboard;
-do not paste their values into logs, deployment notes, or source control.
+secrets. After adding or changing values, trigger a new deployment for the
+corresponding environment; Vite embeds them at build time. Verify variable names
+and environment scope in the Vercel dashboard; do not paste their values into
+logs, deployment notes, or source control.
 
 ## Supabase migration and Auth checks
 
