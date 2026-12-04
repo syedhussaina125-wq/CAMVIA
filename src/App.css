@@ -3961,7 +3961,7 @@ table tbody tr:last-child td,
 .student-table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 760px;
+  min-width: 840px;
   table-layout: fixed;
 }
 
@@ -3981,13 +3981,13 @@ table tbody tr:last-child td,
 }
 
 .student-table th:nth-child(2) {
-  width: 190px;
+  width: 220px;
 }
 
 .student-name-cell {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   text-align: left;
 }
 
