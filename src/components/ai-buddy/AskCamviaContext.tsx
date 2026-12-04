@@ -15,7 +15,6 @@ function initialMessages(user?: SessionUser | null): ChatMessage[] {
   const roleName = user?.role ? (user.role.charAt(0).toUpperCase() + user.role.slice(1).toLowerCase()) : 'Admin'
   const timeHour = new Date().getHours()
   const timeGreeting = timeHour < 12 ? 'Good morning' : timeHour < 17 ? 'Good afternoon' : 'Good evening'
-
   const greetingName = user?.name || roleName
   return [{
     role: 'assistant',

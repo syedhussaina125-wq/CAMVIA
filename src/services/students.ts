@@ -15,6 +15,7 @@ import {
   parseStudentRosterQuery,
   type StudentRosterQueryInput,
 } from './studentRoster'
+import { fetchStudentProfilePhotos, studentProfilePhotoErrorMessage } from './studentPhotos'
 
 const client = supabase as any
 const pageSize = 1000
@@ -337,22 +338,37 @@ export async function fetchStudentRosterPage(
   const photoByStudentId = new Map<string, string>()
   let photoError: string | null = null
   if (studentRows.length > 0) {
-    const { data: photos, error: photosError } = await db.rpc('get_student_roster_photos', {
+    try {
+      const profilePhotos = await fetchStudentProfilePhotos(studentRows.map((student) => student.id))
+      for (const [studentId, photo] of profilePhotos) {
+        photoByStudentId.set(studentId, photo)
+      }
+    } catch (error) {
+      console.error('[Supabase] Student roster profile photos request failed:', error)
+      photoError = studentProfilePhotoErrorMessage(
+        error,
+        'Student profile pictures could not be loaded. The roster is available; retry after checking the connection.',
+      )
+    }
+
+    const { data: cardPhotos, error: cardPhotosError } = await db.rpc('get_student_roster_photos', {
       target_student_ids: studentRows.map((student) => student.id),
     })
-    if (photosError) {
+    if (cardPhotosError) {
       if (import.meta.env.DEV) {
-        console.error('[Supabase] Student roster photo request failed:', photosError)
+        console.error('[Supabase] Student ID card photo request failed:', cardPhotosError)
       }
-      const errorCode = typeof photosError === 'object' && photosError !== null && 'code' in photosError
-        ? String(photosError.code)
-        : ''
-      photoError = errorCode === 'PGRST202' || errorCode === '42883'
-        ? 'Student photos need migration 092_student_roster_photos.sql. The roster is available with initials until it is applied.'
-        : 'Student photos could not be loaded. The roster is available with initials; refresh to try again.'
+      if (!photoError) {
+        const errorCode = typeof cardPhotosError === 'object' && cardPhotosError !== null && 'code' in cardPhotosError
+          ? String(cardPhotosError.code)
+          : ''
+        photoError = errorCode === 'PGRST202' || errorCode === '42883'
+          ? 'Student ID card photos need migration 092_student_roster_photos.sql. The roster is available with initials until it is applied.'
+          : 'Student ID card photos could not be loaded. The roster is available with initials; refresh to try again.'
+      }
     } else {
-      for (const { student_id: studentId, photo } of (photos ?? []) as StudentRosterPhotoRow[]) {
-        photoByStudentId.set(studentId, photo)
+      for (const { student_id: studentId, photo } of (cardPhotos ?? []) as StudentRosterPhotoRow[]) {
+        if (!photoByStudentId.has(studentId)) photoByStudentId.set(studentId, photo)
       }
     }
   }
@@ -389,7 +405,21 @@ export async function fetchStudentById(studentUuid: string): Promise<Student | n
   if (error) throw error
   if (!data) return null
   const [student] = await mapRows([data as StudentRow])
-  return student ?? null
+  if (!student) return null
+  try {
+    const photos = await fetchStudentProfilePhotos([student.id])
+    return { ...student, profilePhoto: photos.get(student.id) ?? null }
+  } catch (photoLoadError) {
+    console.error('[Supabase] Student profile photo request failed:', photoLoadError)
+    return {
+      ...student,
+      profilePhoto: null,
+      profilePhotoError: studentProfilePhotoErrorMessage(
+        photoLoadError,
+        'The student profile picture could not be loaded.',
+      ),
+    }
+  }
 }
 
 export async function fetchTeacherAssignments(): Promise<TeacherAssignment[]> {

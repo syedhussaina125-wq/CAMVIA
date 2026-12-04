@@ -644,6 +644,8 @@ function StudentDirectorySection({
         </select>
       </div>
 
+      {photoError ? <p className="communication-feedback error" role="alert">{photoError}</p> : null}
+
       {loading ? (
         <StudentListState title="Loading students…" />
       ) : error ? (
@@ -664,7 +666,6 @@ function StudentDirectorySection({
               </div>
             </div>
           )}
-          {photoError ? <p className="communication-feedback error" role="alert">{photoError}</p> : null}
           <div className="student-table-card">
             <table className="student-table">
               <thead>
@@ -1306,6 +1307,11 @@ export function StudentsPage({ user, onAddStudent, onImportStudents, onRefresh }
           userRole={user.role}
           campuses={campuses}
           onClose={() => setEditingStudent(null)}
+          onPhotoSaved={() => {
+            setDirectoryLoading(true)
+            setDirectoryError('')
+            setDirectoryReload((current) => current + 1)
+          }}
           onSave={handleEditStudent}
         />
       )}
@@ -1558,9 +1564,12 @@ export function StudentDetailPage({ user, attendance, attendanceLoading, attenda
     <section className="student-detail-page">
       <button type="button" className="back-link" onClick={() => navigate('/students')}><ArrowLeft size={16} /> Students</button>
       {actionError ? <p className="communication-feedback error" role="alert">{actionError}</p> : null}
+      {authorizedStudent.profilePhotoError ? (
+        <p className="communication-feedback error" role="alert">{authorizedStudent.profilePhotoError}</p>
+      ) : null}
       <div className="student-detail-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div className="student-avatar student-avatar-large"><UserRound size={24} /></div>
+          <StudentAvatar firstName={authorizedStudent.firstName} lastName={authorizedStudent.lastName} photo={authorizedStudent.profilePhoto} />
           <div className="student-detail-name">
             <h1>{authorizedStudent.firstName} {authorizedStudent.lastName}</h1>
             <p>{authorizedStudent.studentId} <span>·</span> {authorizedStudent.className}-{authorizedStudent.section}</p>
@@ -1600,6 +1609,9 @@ export function StudentDetailPage({ user, attendance, attendanceLoading, attenda
           userRole={user.role}
           campuses={campuses}
           onClose={() => setEditingStudent(false)}
+          onPhotoSaved={(photo) => setAuthorizedStudent((current) => current
+            ? { ...current, profilePhoto: photo, profilePhotoError: null }
+            : current)}
           onSave={handleEditStudent}
         />
       )}

@@ -22,7 +22,6 @@ export type Student = {
   organizationId?: string
   schoolId?: string
   campusId?: string
-  profilePhoto?: string | null
   guardian: {
     id?: string
     name: string
@@ -33,6 +32,8 @@ export type Student = {
   status: StudentStatus
   campus: string
   activity: StudentActivity[]
+  profilePhoto?: string | null
+  profilePhotoError?: string | null
 }
 
 export type NewStudent = Pick<

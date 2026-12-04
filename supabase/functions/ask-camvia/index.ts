@@ -922,8 +922,6 @@ You can ask questions like:
     }
   }
 
-
-
   let domain = classifyDomain(effectivePrompt)
   const nameOnlyQuestion = getNameOnlyQuestion(prompt)
   const classScope = extractClassScope(prompt)
@@ -972,7 +970,6 @@ You can ask questions like:
         text: `${nameOnlyQuestion} ke bare mein kya dekhna hai — attendance, fees, ya profile?`,
       }, cors)
     }
-
     // Attempt intelligent conversational handling for any casual comment, exclamation, feedback, or general question
     try {
       const conversationalAnswer = await createDirectAnswer(prompt, role, [
@@ -1002,8 +999,8 @@ You can ask questions like:
 
     return response(200, {
       text: romanUrdu
-        ? 'Aap school/campus details, students, attendance, fees, communications, alerts, ya admissions ke bare mein pooch sakte hain, ya mujhse system ke mutalliq koi bhi sawal kar sakte hain.'
-        : 'I am here to assist! You can ask me any question about your school, students, attendance, fees, communications, or system features.',
+        ? 'Aap school/campus details, students, attendance, fees, communications, alerts, ya (Admin role mein) admissions ke bare mein pooch sakte hain, ya mujhse system ke mutalliq koi bhi sawal kar sakte hain.'
+        : 'I am here to assist! Ask about your school, students, attendance, fees, communications, alerts, or admissions (Admin role only), or any CAMVIA feature.',
       component: {
         type: 'actions',
         actions: [

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import type { Student } from '../studentData'
 import type { Role } from '../mockData'
 import { formatRpcErrorMessage } from '../utils/errorMapping'
+import { StudentProfilePhotoEditor } from './StudentProfilePhotoEditor'
 
 type StudentEditModalProps = {
   isOpen: boolean
@@ -9,6 +10,7 @@ type StudentEditModalProps = {
   userRole: Role
   campuses: Array<{ id: string; name: string }>
   onClose: () => void
+  onPhotoSaved?: (photo: string | null) => void
   onSave: (payload: {
     studentId: string
     campusId: string
@@ -29,6 +31,7 @@ export function StudentEditModal({
   userRole,
   campuses,
   onClose,
+  onPhotoSaved,
   onSave,
 }: StudentEditModalProps) {
   const [firstName, setFirstName] = useState(student.firstName)
@@ -167,6 +170,17 @@ export function StudentEditModal({
                 ))}
               </select>
             </label>
+          )}
+
+          {(isAdmin || isPrincipal) && (
+            <StudentProfilePhotoEditor
+              key={student.id}
+              studentId={student.id}
+              firstName={student.firstName}
+              lastName={student.lastName}
+              photo={student.profilePhoto}
+              onSaved={(photo) => onPhotoSaved?.(photo)}
+            />
           )}
 
           {isAdmin && (
