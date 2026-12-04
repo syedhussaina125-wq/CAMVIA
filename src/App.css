@@ -4021,12 +4021,12 @@ table tbody tr:last-child td,
 }
 
 .student-name-cell {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 10px;
-  max-width: 100%;
+  width: 100%;
+  justify-content: flex-start;
   text-align: left;
-  vertical-align: middle;
 }
 
 .student-profile-avatar {
