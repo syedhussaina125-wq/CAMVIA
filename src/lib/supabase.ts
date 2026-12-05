@@ -4,7 +4,7 @@ import type { Database } from '../types/database'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-export const expectedSupabaseProjectRef = 'hkvvwjiwdkdkezvmpsxp'
+export const expectedSupabaseProjectRef = 'lhwzrtwyspfbifmryaxr'
 
 function urlTargetsExpectedProject(value: string | undefined): boolean {
   if (!value) return false
