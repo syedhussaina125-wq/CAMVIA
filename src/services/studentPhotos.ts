@@ -29,14 +29,28 @@ export async function fetchStudentProfilePhotos(studentIds: readonly string[]): 
   const photosByStudentId = new Map<string, string>()
   if (studentIds.length === 0) return photosByStudentId
 
-  const { data, error } = await requireSupabase()
-    .from('student_profile_photos')
-    .select('student_id, photo')
-    .in('student_id', [...studentIds])
-  if (error) throw error
+  const db = requireSupabase()
+  const chunkSize = 100
+  const chunks: string[][] = []
+  for (let i = 0; i < studentIds.length; i += chunkSize) {
+    chunks.push(studentIds.slice(i, i + chunkSize))
+  }
 
-  for (const row of data ?? []) {
-    photosByStudentId.set(row.student_id, row.photo)
+  const results = await Promise.all(
+    chunks.map(async (chunk) => {
+      const { data, error } = await db
+        .from('student_profile_photos')
+        .select('student_id, photo')
+        .in('student_id', chunk)
+      if (error) throw error
+      return data ?? []
+    }),
+  )
+
+  for (const rows of results) {
+    for (const row of rows) {
+      photosByStudentId.set(row.student_id, row.photo)
+    }
   }
   return photosByStudentId
 }

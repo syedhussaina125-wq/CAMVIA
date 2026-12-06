@@ -367,6 +367,7 @@
   position: sticky;
   top: 0;
   z-index: 40;
+  margin-bottom: var(--ui-space-5, 1.5rem);
 }
 
 .topbar-left {

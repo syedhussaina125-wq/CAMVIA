@@ -4,7 +4,7 @@ export type StudentRosterSortField = 'directory' | 'name' | 'studentId' | 'class
 
 export type StudentRosterQuery = {
   page: number
-  pageSize: number
+  pageSize: number | 'all'
   search: string
   className: string
   section: string
@@ -55,7 +55,7 @@ export function parseStudentRosterQuery(value: unknown): StudentRosterQuery | nu
   const direction = value.direction ?? defaultStudentRosterQuery.direction
 
   if (!Number.isSafeInteger(page) || (page as number) < 1 || (page as number) > 10000) return null
-  if (!Number.isSafeInteger(pageSize) || (pageSize as number) < 1 || (pageSize as number) > 100) return null
+  if (pageSize !== 'all' && (!Number.isSafeInteger(pageSize) || (pageSize as number) < 1 || (pageSize as number) > 100)) return null
   if (!isText(search, 120) || !isText(className, 100) || !isText(section, 100)) return null
   if (typeof campusId !== 'string' || (campusId !== '' && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(campusId))) return null
   if (gender !== '' && gender !== 'Female' && gender !== 'Male' && gender !== 'Prefer not to say') return null
@@ -65,7 +65,7 @@ export function parseStudentRosterQuery(value: unknown): StudentRosterQuery | nu
 
   return {
     page: page as number,
-    pageSize: pageSize as number,
+    pageSize: pageSize as number | 'all',
     search: search.trim(),
     className: className.trim(),
     section: section.trim(),

@@ -509,6 +509,8 @@ function StudentDirectorySection({
   page,
   totalPages,
   setPage,
+  pageSize,
+  setPageSize,
   loading,
   error,
   onRetry,
@@ -538,6 +540,8 @@ function StudentDirectorySection({
   page: number
   totalPages: number
   setPage: (page: number) => void
+  pageSize: number | 'all'
+  setPageSize: (pageSize: number | 'all') => void
   loading: boolean
   error: string
   onRetry: () => void
@@ -574,9 +578,15 @@ function StudentDirectorySection({
     const completedStudentIds: string[] = []
     try {
       const reason = bulkTrashReason.trim() || 'Bulk moved to Trash by Admin'
-      for (const id of selectedStudentIds) {
-        await trashStudent(id, reason)
-        completedStudentIds.push(id)
+      const batchSize = 15
+      for (let i = 0; i < selectedStudentIds.length; i += batchSize) {
+        const batch = selectedStudentIds.slice(i, i + batchSize)
+        await Promise.all(
+          batch.map(async (id) => {
+            await trashStudent(id, reason)
+            completedStudentIds.push(id)
+          }),
+        )
       }
       setSelectedStudentIds([])
       setBulkTrashOpen(false)
@@ -649,6 +659,14 @@ function StudentDirectorySection({
           <option value="className">Class</option>
           <option value="section">Section</option>
           <option value="status">Status</option>
+        </select>
+        <select
+          value={String(pageSize)}
+          onChange={(event) => setPageSize(event.target.value === 'all' ? 'all' : Number(event.target.value))}
+          aria-label="Students per page"
+        >
+          <option value="50">50 per page</option>
+          <option value="all">All students</option>
         </select>
         <select value={sortDirection} onChange={(event) => {
           if (event.target.value === 'asc' || event.target.value === 'desc') setSortDirection(event.target.value)
@@ -874,7 +892,7 @@ export function StudentsPage({ user, onAddStudent, onImportStudents, onRefresh }
   }, [canCreateStudents, user.role, user.schoolId, user.organizationId, user.teacherAssignments])
 
   const [page, setPage] = useState(1)
-  const pageSize = 50
+  const [pageSize, setPageSize] = useState<number | 'all'>(50)
 
   useEffect(() => () => {
     if (searchDebounceTimer.current !== null) window.clearTimeout(searchDebounceTimer.current)
@@ -990,6 +1008,13 @@ export function StudentsPage({ user, onAddStudent, onImportStudents, onRefresh }
     setDirectoryLoading(true)
     setDirectoryError('')
     setPage(nextPage)
+  }
+
+  const changeDirectoryPageSize = (nextPageSize: number | 'all') => {
+    setDirectoryLoading(true)
+    setDirectoryError('')
+    setPage(1)
+    setPageSize(nextPageSize)
   }
   const changeDirectorySort = (field: StudentRosterSortField) => {
     setDirectoryLoading(true)
@@ -1305,6 +1330,8 @@ export function StudentsPage({ user, onAddStudent, onImportStudents, onRefresh }
           page={page}
           totalPages={totalPages}
           setPage={changeDirectoryPage}
+          pageSize={pageSize}
+          setPageSize={changeDirectoryPageSize}
           loading={directoryLoading}
           error={visibleDirectoryError}
           onRetry={retryDirectory}

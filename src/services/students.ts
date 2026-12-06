@@ -106,7 +106,7 @@ export type StudentCreationOptions = {
 export type StudentRosterPage = {
   students: Student[]
   page: number
-  pageSize: number
+  pageSize: number | 'all'
   total: number
   totalPages: number
   photoError: string | null
@@ -299,8 +299,6 @@ export async function fetchStudentRosterPage(
   if (!queryOptions) throw new Error('Invalid student roster query.')
 
   const db = requireSupabase()
-  const start = (queryOptions.page - 1) * queryOptions.pageSize
-  const end = start + queryOptions.pageSize - 1
   let query = db
     .from('students')
     .select('id, student_code, first_name, last_name, class_name, section, roll_number, date_of_birth, gender, status, organization_id, school_id, campus_id', { count: 'exact' })
@@ -328,13 +326,31 @@ export async function fetchStudentRosterPage(
     status: ['status'],
   } as const
   for (const column of sortColumns[queryOptions.sort]) query = query.order(column, { ascending })
-  query = query.order('id', { ascending }).range(start, end)
+  query = query.order('id', { ascending })
 
-  const { data, count, error } = await query
-  if (error) throw error
+  let studentRows: StudentRow[] = []
+  let count: number | null = null
+
+  if (queryOptions.pageSize === 'all') {
+    const batchSize = 1000
+    for (let offset = 0; ; offset += batchSize) {
+      const { data, count: batchCount, error } = await query.range(offset, offset + batchSize - 1)
+      if (error) throw error
+      if (count === null && typeof batchCount === 'number') count = batchCount
+      const rows = (data ?? []) as StudentRow[]
+      studentRows.push(...rows)
+      if (rows.length < batchSize) break
+    }
+  } else {
+    const start = (queryOptions.page - 1) * queryOptions.pageSize
+    const end = start + queryOptions.pageSize - 1
+    const { data, count: pageCount, error } = await query.range(start, end)
+    if (error) throw error
+    count = pageCount
+    studentRows = (data ?? []) as StudentRow[]
+  }
+
   if (typeof count !== 'number') throw new Error('Student roster total was not returned.')
-
-  const studentRows = (data ?? []) as StudentRow[]
   const photoByStudentId = new Map<string, string>()
   let photoError: string | null = null
   if (studentRows.length > 0) {
@@ -351,9 +367,17 @@ export async function fetchStudentRosterPage(
       )
     }
 
-    const { data: cardPhotos, error: cardPhotosError } = await db.rpc('get_student_roster_photos', {
-      target_student_ids: studentRows.map((student) => student.id),
-    })
+    const studentIds = studentRows.map((student) => student.id)
+    const rpcChunkSize = 50
+    const rpcChunks: string[][] = []
+    for (let i = 0; i < studentIds.length; i += rpcChunkSize) {
+      rpcChunks.push(studentIds.slice(i, i + rpcChunkSize))
+    }
+
+    const cardPhotoResults = await Promise.all(
+      rpcChunks.map((chunk) => db.rpc('get_student_roster_photos', { target_student_ids: chunk })),
+    )
+    const cardPhotosError = cardPhotoResults.find((result) => result.error)?.error ?? null
     if (cardPhotosError) {
       if (import.meta.env.DEV) {
         console.error('[Supabase] Student ID card photo request failed:', cardPhotosError)
@@ -367,8 +391,10 @@ export async function fetchStudentRosterPage(
           : 'Student ID card photos could not be loaded. The roster is available with initials; refresh to try again.'
       }
     } else {
-      for (const { student_id: studentId, photo } of (cardPhotos ?? []) as StudentRosterPhotoRow[]) {
-        if (!photoByStudentId.has(studentId)) photoByStudentId.set(studentId, photo)
+      for (const result of cardPhotoResults) {
+        for (const { student_id: studentId, photo } of (result.data ?? []) as StudentRosterPhotoRow[]) {
+          if (!photoByStudentId.has(studentId)) photoByStudentId.set(studentId, photo)
+        }
       }
     }
   }
@@ -379,10 +405,10 @@ export async function fetchStudentRosterPage(
       ...student,
       profilePhoto: photoByStudentId.get(student.id) ?? null,
     })),
-    page: queryOptions.page,
+    page: queryOptions.pageSize === 'all' ? 1 : queryOptions.page,
     pageSize: queryOptions.pageSize,
     total: count,
-    totalPages: Math.ceil(count / queryOptions.pageSize),
+    totalPages: queryOptions.pageSize === 'all' ? 1 : Math.ceil(count / queryOptions.pageSize),
     photoError,
   }
 }
