@@ -32,7 +32,7 @@ const db = supabase as any
 async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
   if (!db) throw new Error('Supabase is not configured.')
   const { data, error } = await db.rpc(name, args)
-  if (error) throw error
+  if (error) throw new Error(error.message || 'Teacher attendance request failed.')
   return data as T
 }
 export const getTeacherCard = (userId?: string) => rpc<TeacherCard>('get_teacher_id_card', { target_user: userId ?? null })

@@ -30,6 +30,10 @@ export default function TeacherAttendancePage({ user }: Readonly<{ user: Session
   const lastScan = useRef('')
 
   useEffect(() => {
+    setDrafts({})
+  }, [date])
+
+  useEffect(() => {
     let active = true
     void getTeacherAttendanceRoster(date).then((items) => {
       if (active) { setRows(items ?? []); setError(''); setLoading(false) }
@@ -99,7 +103,14 @@ export default function TeacherAttendancePage({ user }: Readonly<{ user: Session
       await recordTeacherAttendance(row.userId, date, draft.status, draft.notes)
       setMessage(`${row.name}: attendance saved.`)
       setRetry((count) => count + 1)
-    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not save attendance.') }
+    } catch (failure) {
+      const msg = failure instanceof Error
+        ? failure.message
+        : (typeof failure === 'object' && failure !== null && 'message' in failure && typeof failure.message === 'string')
+          ? failure.message
+          : 'Could not save attendance.'
+      setError(msg)
+    }
     finally { setBusy(false) }
   }
 
